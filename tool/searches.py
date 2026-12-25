@@ -15,6 +15,10 @@ def mods():
     for m in map(json.loads, out.splitlines()):
         if m["id"].split(".")[0] not in ("explicit", "implicit") or m["text"].startswith("Legacy of"): continue
         L.setdefault(m["id"], m)["on"].update(m["on"])   # one stat can be listed once per item type
+    # PoB's data has only a few stats for quarterstaves. What rolls on all other two-handed melee weapons rolls on them too
+    two = ("2HAxe", "2HMace", "2HSword")
+    for m in L.values():
+        if "Quarterstaff" not in m["on"] and all(k in m["on"] for k in two): m["on"]["Quarterstaff"] = m["on"]["2HMace"]
     return list(L.values())
 
 
@@ -81,7 +85,8 @@ def command(a, t, pr):
             if m["id"].startswith("explicit") or shape(m["text"]) not in w: w[shape(m["text"])] = round(100 * x / top, 3) or .001
         page = paths.home() / "markets" / f"{f}.txt"; txt = page.read_text("utf-8", "replace") if page.exists() else ""; want = pl.kind
         old = sorted(total(i, w) for i in listings.parse(txt, lambda L: t.ask(None, "lines", lines=L)) if i["type"] == want) if txt.strip() else []
-        least = old[len(old) // 10] if old else .8 * max(100 * x / top * v for x, v, _ in W); limit = gear.limit(g, f)
+        least = old[len(old) // 10] if old else .8 * min(1, level / 70) * max(100 * x / top * v for x, v, _ in W)   # low levels can't wear the high rolls
+        limit = gear.limit(g, f)
         flt = [dict(id=m["id"], value=dict(weight=round(100 * x / top, 3) or .001)) for x, _, m in W]
         q = dict(filters=dict(req_filters=dict(disabled=False, filters=dict(lvl=dict(max=level))), **({"trade_filters": dict(filters=dict(price=dict(max=limit)))} if limit else {}), type_filters=dict(filters=dict(category=dict(option=gear.TRADE[want][1]), rarity=dict(option="nonunique")))),
                  stats=[dict(type="weight", filters=flt, value=dict(min=round(least))), {"type": "and", "filters": need}, {"type": "not", "filters": []}], status=dict(option="available"))

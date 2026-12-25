@@ -170,7 +170,12 @@ class State:
 
     def one(self, x):
         f = lambda rx: re.fullmatch(rx, x, re.I)
-        if m := f(r"custom (.+)"): self.known([m[1]]); self.config["customMods"] = "\n".join(filter(None, [self.config.get("customMods"), m[1]]))
+        if m := f(r"items? (\S+)(?: in (.+))?"):
+            L = read_items(self.t, item_file(m[1]).read_text("utf-8")); it = L[0] if len(L) == 1 else M.die(f"{m[1]} holds {len(L)} items. Here it can only be one"); P = [self.slot(m[2])] if m[2] else self.places(it["type"])
+            if len(P) > 1: M.die(f"say where it goes: " + " or ".join(f'"item {m[1]} in {label(p)}"' for p in P))
+            if "Flask" in it["type"] or not P or P[0] not in SLOTS.values(): M.die(f"{it['name']} is a {it['type']}, which this character doesn't wear or PoB doesn't score")
+            self.items[P[0]] = it["text"]; self.note += [f"NOT COUNTED, PoB can't read it: {l}" for l in it["bad"]]
+        elif m := f(r"custom (.+)"): self.known([m[1]]); self.config["customMods"] = "\n".join(filter(None, [self.config.get("customMods"), m[1]]))
         elif m := f(r"fight (\w+)=(.+)"): v = m[2]; self.config[m[1]] = {"true": True, "false": False}.get(v.lower()) if v.lower() in ("true", "false") else float(v)
         elif m := f(r"passives? (.+)"):
             for p in m[1].split(","):
@@ -293,10 +298,10 @@ def refused(c, words):
 def read_items(t, text):
     import listings
     out = []
-    for part in re.split(r"^\s*---+\s*$", text, flags=re.M):
+    for part in re.split(r"^\s*-{3,7}\s*$|^(?=\s*Item Class:)", text, flags=re.M):   # the game itself puts 8 dashes between the parts of one item
         if not part.strip(): continue
-        L = [listings.clean(l) for l in part.splitlines() if l.strip()]; k = t.ask(None, "lines", lines=L); at = next((i for i, x in enumerate(k) if x.get("base")), None)
-        if at is None: M.die("no item type found in:\n" + part.strip() + "\nEach item needs its name, then its type (such as Sapphire Ring), then its stats")
+        L = [listings.clean(l) for l in part.splitlines() if l.strip() and not re.match(r"\s*(-{8,}|\{.*\}|\(.*\))\s*$", l)]; k = t.ask(None, "lines", lines=L); at = next((i for i, x in enumerate(k) if x.get("base")), None)
+        if at is None: M.die("no item type found in:\n" + part.strip() + "\nEach item needs its name, then its type (such as Sapphire Ring), then its stats. Put --- between two items")
         mods = [(l, x) for i, (l, x) in enumerate(zip(L, k)) if i > at and ":" not in l and not x.get("base")]; q = re.search(r"Quality:?\s*\+?(\d+)", part)
         uniq = bool(re.search(r"^\s*(rarity:\s*)?unique\s*$", part, re.I | re.M)); bad = [l for l, x in mods if not x.get("mod")]
         name = L[at - 1] if at and ":" not in L[at - 1] else L[at]
@@ -304,6 +309,11 @@ def read_items(t, text):
         out.append(dict(name=name, base=k[at]["base"], type=k[at]["type"], lines=L, bad=bad,
                         text="\n".join([f"Rarity: {'UNIQUE' if uniq else 'RARE'}", name, k[at]["base"], f"Quality: {q[1] if q else 0}", "Implicits: 0"] + [l for l, x in mods if x.get("mod")])))
     return out
+
+
+def item_file(name):
+    """A file next to the player, or one saved with an idea in the character's folder."""
+    return next((p for p in (Path(name), paths.home() / name) if p.is_file()), None) or M.die(f"there is no file {name}")
 
 
 def flask(it, c, life, mana):
@@ -332,7 +342,7 @@ def cmd_try(a, t, pr):
     for x in a.change:
         m = re.fullmatch(r"items? (\S+)(?: in (.+))?", x.strip(), re.I)
         if not m: rows.append((x, s0.copy().put(pick[x.lower()]["try"] if x.lower() in pick and pick[x.lower()].get("try") else x), x)); continue
-        for it in read_items(t, Path(m[1]).read_text()):
+        for it in read_items(t, item_file(m[1]).read_text("utf-8")):
             if "Flask" in it["type"]: flasks.append(it); continue
             for sl in [s0.slot(m[2])] if m[2] else s0.places(it["type"]):
                 if sl not in SLOTS.values(): M.die(f"{it['name']} is a {it['type']}, which this character doesn't wear")
@@ -406,6 +416,7 @@ def cmd_next(a, t, pr):
     if "error" in b: M.die(b["error"])
     head(pr, s0, b); today = datetime.date.today()
     def price(i):
+        if "price" not in i and i.get("try") and all(re.match(r"\s*(passives?|refund|drop) ", x) for x in i["try"].split(";") if x.strip()): return "free"
         if "price" not in i: return "NO PRICE, look it up before recommending"
         d = i.get("price_date", i["date"]); old = (today - d).days
         return ("free" if not i["price"] else f"{i['price']:g} Ex, {d:%d %b}") + (f" ({old} days old, check again)" if i["price"] and old > 3 else "")
@@ -417,6 +428,7 @@ def cmd_next(a, t, pr):
         for i, s, m in L:
             for c in checks(s0, s, m, b, pr): print(f"{i['name']}: {c}")
             if i.get("note"): print(f"{i['name']}: {i['note']}")
+    if not ideas and not a.points: print("No suggestions are saved yet. To find some: ./minmax next --points 5 (passives), ./minmax supports SKILL, ./minmax uniques, ./minmax searches (gear to buy). Save the good ones with ./minmax idea")
     for i in ideas:
         if not i.get("try"): print(f"Not calculated: {i['name']} ({price(i)}). {i.get('note', '')}")
     if a.points:
@@ -438,7 +450,13 @@ def cmd_mark(a, t, pr):
 
 def cmd_idea(a, t, pr):
     if any(i["name"].lower() == a.name.lower() for i in load().get("idea", [])): M.die("that idea exists. Use mark, or edit character.toml")
-    if a.change: State(t, pr).put(a.change)   # refuse what can't be calculated
+    if a.change:
+        State(t, pr).put(a.change)   # refuse what can't be calculated
+        def keep(m):   # a copy, because the pasted file may change or go
+            f = paths.home() / "items" / f"{paths.tidy(a.name)}.txt"; f.parent.mkdir(exist_ok=True); k = 1
+            while f.exists(): k += 1; f = f.with_name(f"{paths.tidy(a.name)}-{k}.txt")
+            f.write_text(item_file(m[2]).read_text("utf-8"), "utf-8"); return f"{m[1]}items/{f.name}"
+        a.change = re.sub(r"(?i)((?:^|;)\s*items? )(\S+)", keep, a.change)
     q = lambda x: json.dumps(x, ensure_ascii=False); d = datetime.date.today(); L = ["", "[[idea]]", f"name = {q(a.name)}", 'status = "suggested"', f"date = {d}"]
     if a.change: L.append(f"try = {q(a.change)}")
     if a.price is not None: L += [f"price = {a.price}", f"price_date = {d}"]

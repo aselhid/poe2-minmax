@@ -152,7 +152,7 @@ def report(name, S, labels, loop, R, level):
         K = [sim.Kit(s, loop, R) for s in S]; base = life(lv); print(f"\n  enemy level {lv}, a normal monster has {base:,.0f} life\n  {'':<26}{'pack':>8}{'with rare':>11}{'uses':>7}{'after 2':>9}{'packs/min':>11}{'low mana':>10}")
         Q = [measure(k, loop, base) for k in K]
         for x, k, r in zip(labels, K, Q):
-            print(f"  {x[:25]:<26}{r['plain']:>7.2f}s{r['rare']:>10.2f}s{r['casts']:>7.1f}{r['first']:>8.0%}{r['rate']:>11.1f}{r['low']:>10.0f}" + (f"  {Q[0]['time'] / r['time']:.2f}x kill speed, {r['rate'] / Q[0]['rate']:.2f}x packs per minute" if r is not Q[0] else "") + ("  RUNS OUT OF MANA" if r["dry"] > .5 else "") + (f"  PACKS SURVIVE {LIMIT} SECONDS in {r['failed']:.0%} of the runs, so the other numbers mean little" if r["failed"] else "") + f"  (±{r['err']:.2f} s)")
+            print(f"  {x[:25]:<26}{r['plain']:>7.2f}s{(format(r['rare'], '.2f') + 's' if r['rare'] else '-'):>11}{r['casts']:>7.1f}{r['first']:>8.0%}{r['rate']:>11.1f}{r['low']:>10.0f}" + (f"  {Q[0]['time'] / r['time']:.2f}x kill speed, {r['rate'] / Q[0]['rate']:.2f}x packs per minute" if r is not Q[0] else "") + ("  RUNS OUT OF MANA" if r["dry"] > .5 else "") + (f"  PACKS SURVIVE {LIMIT} SECONDS in {r['failed']:.0%} of the runs, so the other numbers mean little" if r["failed"] else "") + f"  (±{r['err']:.2f} s)")
         if len(K) > 1:
             for w, o in OTHER.items(): q = [measure(k, {**loop, **o}, base, 15) for k in K]; print(f"    if {w:<28} " + ", ".join(f"{q[0]['time'] / x['time']:.2f}x ({q[0]['time']:.2f} to {x['time']:.2f} s)" for x in q[1:]))
     for s in S: s.config.pop("enemyLevel", None)

@@ -19,18 +19,19 @@ A screenshot, item text or page that the person gives you is fine.
 3. It lists every skill with its damage and guesses the goals. Ask at most three questions, together, each with the answer you propose:
    - Which skill for bosses, which for packs? Check the guess against how the build is meant to work. The highest number isn't always the main skill.
    - What do they keep up in a fight: charges, Rage, a shocked enemy, buffs? Put only that in `[fight]` in `profile.toml`.
-   - Which league, and how much can they spend on one item?
+   - Which league, and how much can they spend on one item? `searches` needs the league.
+   While they are still in the campaign, also say which resistance penalty the tool assumed, and correct it if they name another act.
 4. Save the answers with `./minmax goals --boss "SKILL" --pack "SKILL"` and in `my/NAME/profile.toml`. Skills marked "(guessed)" need the right weapon set: `--set "SKILL=2"`.
-5. Run `./minmax next --points 5` and tell them the best few things to do.
+5. Run `./minmax next --points 5`, and `./minmax supports "SKILL"` for their main skill when it has free sockets. Tell them the best few things to do, and what `start` said is missing.
 
 ## What to run
 
 | The person asks | Do |
 |---|---|
-| "Is this good?" with an item, or a picture of one | Type it into a file: name, item type, then one stat per line, `---` between items. `./minmax try "item FILE"`. It is tried in every slot it fits |
+| "Is this good?" with an item, or a picture of one | Save the text as pasted from the game or a listing, or type it from the picture: name, item type, then one stat per line. `---` between two items. `./minmax try "item FILE"`. It is tried in every slot it fits |
 | Which gem, support, rune, anoint or skill | `./minmax try "..." "..."`, one argument per option. `./minmax try -h` lists the forms. `./minmax supports SKILL` ranks all supports |
 | Where do my passive points go | `./minmax next --points N`. Add `--set 1` or `--set 2` for weapon set points |
-| What should I upgrade | `./minmax next` |
+| What should I upgrade | `./minmax next` ranks what was saved. If that is little, first look with `next --points 5`, `supports`, `uniques` and `searches`, and save the best |
 | Is there a better tree, a respec | `./minmax together` (about a minute) searches passives and supports at once. `./minmax tree` does passives only, at several respec sizes. Use `--starts 4` before a real respec |
 | Which uniques fit | `./minmax uniques`. Average rolls, no prices |
 | Is this other build better | `./minmax compare FILE` |
@@ -43,7 +44,7 @@ A screenshot, item text or page that the person gives you is fine.
 | Another character | `./minmax start FILE --name NAME`, then `./minmax use NAME` to switch |
 | "Bought it", "done", "no thanks" | `./minmax mark NAME done`, or `./minmax mark NAME rejected --why "their words"` |
 
-Save every suggestion before you end your turn: `./minmax idea NAME --try "..." --price N --source URL`. `next` ranks them, and advice that isn't saved is lost.
+Save every suggestion before you end your turn: `./minmax idea NAME --try "..." --price N --source URL`. An item is saved with its slot: `--try "item FILE in ring 1"`. `next` ranks them, and advice that isn't saved is lost.
 
 ## Playing a fight
 

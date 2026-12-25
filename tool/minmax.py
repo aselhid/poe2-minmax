@@ -734,7 +734,9 @@ def main(argv, tool=None):
     install.ensure(); t = tool or Tool(a)
     pr = None if a.cmd in ST.BEFORE or a.cmd == "rules" and (a.check or a.skill) else Profile(paths.home() / "profile.toml")
     if pr and a.cmd != "test": C.use(t, pr)
-    next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
+    try: next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
+    except (FileNotFoundError, IsADirectoryError, PermissionError) as e: die(f"can't read {e.filename}")
+    except UnicodeDecodeError: die("that file isn't plain text. Save it as UTF-8 text")
     t.footer()
     if not tool: t.close()
 

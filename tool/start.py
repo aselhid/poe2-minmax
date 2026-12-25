@@ -104,13 +104,30 @@ def begin(a, t, name):
         keep = {n: v["weapon_set"] for n, v in old.get("changes", {}).items() if "weapon_set" in v}; sets = {**sets, **{n: k for n, k in keep.items() if n in sets}}; guess = [n for n in guess if n not in keep]
     table(S, sets, guess)
     if not boss: M.die("no skill in this build does damage that Path of Building can calculate. Check that the skill gems are enabled and that a weapon is equipped, then export again")
+    hints(xml, level, i, S)
     if P.exists():
-        P.write_text(block(P.read_text(), "sets", set_lines(sets)))
+        P.write_text(block(P.read_text(), "sets", set_lines(sets))); f = old.get("fight", {}); print(f"\nThe fight in profile.toml: enemy level {f.get('enemyLevel', '?')}, resistance penalty {f.get('resistancePenalty', -60)}%. Change them if the player has moved on.")
         if missing: print(f"\nYour goals use {', '.join(missing)}, which is no longer in the build. Choose again: ./minmax goals --boss \"{boss}\" --pack \"{pack}\"")
         return
-    x = (paths.TEMPLATES / "profile.toml").read_text().replace("@LEVEL@", str(level)).replace("@HIGHER@", str(min(level + 10, 85)))
+    x = (paths.TEMPLATES / "profile.toml").read_text().replace("@LEVEL@", str(level)).replace("@HIGHER@", str(min(level + 10, 85))).replace("@PENALTY@", penalty(xml, level))
     P.write_text(block(block(x, "goals", goal_lines(bp, pp)), "sets", set_lines(sets)))
-    print(f"\nGoals, half each: {boss} for bosses, {pack} for packs. This is a guess from the damage above, so ask the player.\nTo change them: ./minmax goals --boss \"{boss}\" --pack \"{pack}\" --boss-weight 50\nThen: ./minmax next --points 5")
+    print(f"\nGoals, half each: {boss} for bosses, {pack} for packs. This is a guess from the damage above, so ask the player. It leaves out the plain weapon attack, and takes the first part of a skill that has several.\nResistances count with {penalty(xml, level)}%, the penalty of the campaign for this level. It is -60% after the campaign, and stands under [fight] in profile.toml.\nTo change them: ./minmax goals --boss \"{boss}\" --pack \"{pack}\" --boss-weight 50\nThen: ./minmax next --points 5")
+
+
+def penalty(xml, level):
+    """What the campaign takes off resistances: 10% per act, 60% afterwards. An import from the game brings it along, otherwise the level tells roughly."""
+    m = re.search(r'<Input [^>]*name="resistancePenalty"[^>]*>', xml); n = m and re.search(r'number="(-?\d+)"', m[0]); return n[1] if n else str(-10 * min(6, level // 11))
+
+
+def hints(xml, level, info, S):
+    """What is plainly missing from the build, or from the export."""
+    L = []; one = [m[1].replace("&apos;", "'") for x in re.findall(r"<Skill [^>]*?>.*?</Skill>", xml, re.S) if x.count("<Gem ") == 1 and (m := re.search(r'nameSpec="([^"]*)"', x))]; bare = [g["gem"] for g in S if g["gem"] in one and any(p["boss"] > 0 for p in g["parts"]) and not g["basic"]]
+    if bare: L.append(f"no support gems in {', '.join(bare)}. See ./minmax supports \"{bare[0]}\"")
+    if level >= 30 and info["ascendancy"] in (None, "", "None"): L.append("no ascendancy")
+    v = re.findall(r'<Spec [^>]*\bnodes="([\d,]*)"', xml); i = int((re.search(r'<Tree [^>]*activeSpec="(\d+)"', xml) or [0, 1])[1]); n = len(v[min(i, len(v)) - 1].split(",")) if v else 0
+    if n < level - 5: L.append(f"only {n} passives at level {level}")
+    if not re.search(r'<Slot (?=[^>]*name="Flask)(?=[^>]*itemId="[1-9])', xml): L.append("no flasks, so ask what they say if Mana matters")
+    if L: print("\nMissing from this export, or from the build:\n" + "\n".join("  " + x for x in L))
 
 
 def table(S, sets, guess):

@@ -31,7 +31,7 @@ class Kit:
         self.skills, self.pools, self.odd = base["skills"], {1: base["pools"].get("1") or base["pools"]["2"], 2: base["pools"].get("2") or base["pools"]["1"]}, []
         steps = [step(x) for x in [*loop.get("steps", []), *loop.get("after", [])]]; self.names = [n for n in dict.fromkeys([x[0] for x in steps] + loop.get("always", [])) if n != "wait"]
         for n in self.names + [loop[x] for x in ("filler",) if loop.get(x)]:
-            if n not in self.skills: M.die(f"the loop uses {n}, which the character doesn't have. There are: {', '.join(self.skills)}")
+            if n not in self.skills: M.die(f"the loop uses {n}, which the character doesn't have. There are: {', '.join(self.skills)}. If the player has it, export the build again, or try it with --with \"add {n}\"")
         self.auto = [n for n in self.skills if n in R.skills and R.skills[n].get("trigger") and n not in self.names]   # skills that trigger themselves
         self.held = [n for n in self.skills if n in R.skills and R.skills[n].get("buff", {}).get("always")]
         free = lambda g: g["attack"] and not g["parts"][0].get("ManaCost") and not g["parts"][0].get("ManaPerSecondCost") and not g["parts"][0].get("Cooldown") and g["parts"][0].get("Speed")
@@ -419,10 +419,13 @@ def cmd_sim(a, t, pr):
         if n not in loops: M.die(f"no loop '{n}', only {', '.join(loops)}")
     s0 = C.State(t, pr); pick = {i["name"].lower(): i for i in s0.c.get("idea", [])}; changes = a.change or []; S = [s0] + [s0.copy().put(pick[x.lower()]["try"] if pick.get(x.lower(), {}).get("try") else x) for x in changes]
     flask = s0.c.get("flasks", {}).get("mana"); print(f"Character: PoB export of {pr.exported}, level {s0.level}" + (", plus: " + ", ".join(pr.since) if pr.since else ""))
+    every, tags = S, ["now"] + changes
     for n in names:
-        loop = loops[n]
-        if loop.get("waves"): import waves; waves.report(n, S, ["now"] + changes, {**R.fight["waves"], **loop}, R, pr.fight["enemyLevel"]); continue
-        loop.setdefault("seconds", 60); K = [Kit(s, loop, R) for s in S]; got = [report(n if x == "now" else f"{n}, with {x}", k, loop, flask) for x, k in zip(["now"] + changes, K)]
-        for x, d in zip(changes, got[1:]): print(f"\n  {x}: " + (f"{d / got[0]:.2f}x damage over the whole fight" if got[0] else "nothing to compare, because the loop deals no damage"))
+        loop = loops[n]; new = {step(x)[0] for x in [*loop.get("steps", []), *loop.get("after", [])]} - set(s0.skills); new = {x for x in new if any(x in s.skills for s in every)}   # skills that only a change adds
+        S, T = zip(*[(s, x) for s, x in zip(every, tags) if new <= set(s.skills)] or M.die(f"the loop {n} needs {', '.join(sorted(new))} together, in one --with, with ; between them"))
+        if new: print(f"\n{n} uses {', '.join(sorted(new))}, which the build doesn't have, so there is no 'now' to compare with")
+        if loop.get("waves"): import waves; waves.report(n, list(S), list(T), {**R.fight["waves"], **loop}, R, pr.fight["enemyLevel"]); continue
+        loop.setdefault("seconds", 60); K = [Kit(s, loop, R) for s in S]; got = [report(n if x == "now" else f"{n}, with {x}", k, loop, flask) for x, k in zip(T, K)]
+        for x, d in zip(T[1:], got[1:]): print(f"\n  {x}: " + (f"{d / got[0]:.2f}x damage over the whole fight" if got[0] else "nothing to compare, because the loop deals no damage"))
         basis(K[0])
         if a.timeline: log = []; Fight(K[0], loop, 0, log=log).run(); print("\n  one fight, step by step:"); print("\n".join(log[:a.timeline]))

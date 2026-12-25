@@ -31,6 +31,12 @@ class Goals(unittest.TestCase):
         with self.assertRaises(SystemExit): start.pick(S, "Arc")
 
 
+class Start(unittest.TestCase):
+    def test_resistance_penalty(self):
+        """From the export when it says so, otherwise from the level."""
+        self.assertEqual([start.penalty("", l) for l in (5, 40, 70, 95)], ["0", "-30", "-60", "-60"]); self.assertEqual(start.penalty('<Input name="resistancePenalty" number="-20"/>', 90), "-20")
+
+
 class Profile(unittest.TestCase):
     def test_support_sockets(self):
         import minmax as M; p = M.Profile.__new__(M.Profile); p.p = {"supports": {"sockets": {"Spark": 4}}}

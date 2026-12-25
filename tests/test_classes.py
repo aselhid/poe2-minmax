@@ -44,6 +44,30 @@ class Classes(unittest.TestCase):
         got = [{n["id"] for n in self.tool.ask(M.Context(b, {}, [], {}), "graph", reach=20)["nodes"]} for b in (x, x.replace('nodes="2863', 'nodes="5571,11335,2863'))]
         self.assertFalse(got[0] - got[1]); self.assertGreater(len(got[1] - got[0]), 5)
 
+    def test_an_important_stat_is_in_every_weapon_search(self):
+        import searches
+        L = searches.mods()
+        for kind in ("Quarterstaff", "2HMace", "Spear", "Bow", "Crossbow", "Talisman", "Claw", "Dagger", "1HSword", "1HAxe", "1HMace", "Flail"):
+            on = {searches.shape(m["text"]) for m in L if kind in m["on"]}
+            for want in ("#% increased physical damage", "adds # to # physical damage", "#% increased attack speed"): self.assertIn(want, on, kind)
+
+    def test_an_item_copied_from_the_game(self):
+        """The game puts 8 dashes between the parts of an item and notes in braces. Two items in a row are still two."""
+        import character as C
+        ring = "Item Class: Rings\nRarity: Rare\nDoom {}\nSapphire Ring\n--------\nRequirements:\nLevel: 30\n--------\nItem Level: 45\n--------\n{{ Implicit Modifier \u2014 Cold }}\n+25(20-30)% to Cold Resistance (implicit)\n--------\n+62(60-69) to maximum Life\n"
+        for text in (ring.format("Loop") + ring.format("Band"), ring.format("Loop") + "---\nDoom Band\nSapphire Ring\n+62 to maximum Life"):
+            L = C.read_items(self.tool, text); self.assertEqual([(i["name"], i["base"], i["bad"]) for i in L], [("Doom Loop", "Sapphire Ring", []), ("Doom Band", "Sapphire Ring", [])]); self.assertIn("+62 to maximum Life", L[0]["text"])
+
+    def test_an_item_can_be_saved_and_a_skill_added(self):
+        """An item idea keeps its own copy of the text, and the simulator takes a skill that only a change adds."""
+        self.play("start", str(BUILDS / "monk.xml"), "--name", "np"); f = paths.MY / "ring.txt"; f.write_text("Doom Loop\nSapphire Ring\n+62 to maximum Life", "utf-8")
+        code, text = self.play("idea", "Doom ring", "--try", f"item {f}"); self.assertEqual(code, 1); self.assertIn("in ring 1", text)
+        code, text = self.play("idea", "Doom ring", "--try", f"item {f} in ring 1"); self.assertEqual(code, 0, text); f.unlink(); code, text = self.play("next"); self.assertIn("Doom ring ", text); self.assertNotIn("no file", text)
+        code, text = self.play("try", f"item {f}"); self.assertEqual(code, 1); self.assertIn("there is no file", text)
+        with open(paths.MY / "np/profile.toml", "a", encoding="utf-8") as p: p.write('\n[loops.boss]\nseconds = 20\nsteps = ["Tempest Bell if ready", "Ice Strike 3 times"]\n')
+        code, text = self.play("sim"); self.assertEqual(code, 1); self.assertIn('--with "add Tempest Bell"', text)
+        code, text = self.play("sim", "--with", "add Tempest Bell 9"); self.assertEqual(code, 0, text); self.assertIn("no 'now' to compare", text)
+
     def test_a_new_export_keeps_goals_and_ideas(self):
         f = str(BUILDS / "ranger.xml"); self.play("start", f, "--name", "again"); self.play("goals", "--boss", "Snipe", "--boss-weight", "80"); self.play("idea", "Better ring", "--try", "ring 1 mod +30 to maximum Life")
         code, text = self.play("import", f); self.assertEqual(code, 0, text); self.assertIn("updated", text)

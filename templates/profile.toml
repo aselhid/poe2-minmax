@@ -20,6 +20,7 @@ LifeRegenRecovery = 0       # per second. A build that loses life on purpose nee
 [fight]
 enemyIsBoss = "Boss"
 enemyLevel = @LEVEL@
+resistancePenalty = @PENALTY@   # what the campaign takes off resistances: 10% per act done, 60% after the campaign
 
 # The final tree is scored again under each of these, to show if it only wins on paper
 [checks]
