@@ -330,6 +330,11 @@ function OPS.score_sets(r)
 	if not ok then error(R, 0) end
 	return R
 end
+-- Some passives only exist with another one taken, such as Oracle's The Unseen Path. Only counted when the search can't take that one away
+local function unlocked(n)
+	for _, id in ipairs(n.unlockConstraint and n.unlockConstraint.nodes or {}) do if not ST.spec.allocNodes[id] or ST.movable[id] then return false end end
+	return true
+end
 -- Every node within reach, for the search. Nodes with identical text share one calculation.
 function OPS.graph(r)
 	local spec, dist, q = ST.spec, {}, {}
@@ -340,7 +345,7 @@ function OPS.graph(r)
 		local n = q[i]; i = i + 1
 		if dist[n.id] < (r.reach or 8) then
 			for _, m in ipairs(n.linked or {}) do
-				if not dist[m.id] and not m.ascendancyName and m.type ~= "ClassStart" and m.type ~= "AscendClassStart" and not m.unlockConstraint
+				if not dist[m.id] and not m.ascendancyName and m.type ~= "ClassStart" and m.type ~= "AscendClassStart" and unlocked(m)
 					and not m.isMultipleChoice and not m.isMultipleChoiceOption and not m.isMultipleChoiceVariant and not m.isGrantedPassive then
 					dist[m.id] = dist[n.id] + 1; q[#q + 1] = m
 				end

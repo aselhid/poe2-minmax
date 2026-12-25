@@ -38,6 +38,12 @@ class Classes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "b.xml"; f.write_text((BUILDS / "monk.xml").read_text("utf-8").replace('treeVersion="', 'treeVersion="9'), "utf-8"); code, text = self.play("start", str(f)); self.assertEqual(code, 1); self.assertIn("newer than the Path of Building", text)
 
+    def test_a_passive_that_opens_others(self):
+        """Oracle's The Unseen Path (5571) makes passives exist that nobody else can take, such as 479."""
+        x = (BUILDS / "druid.xml").read_text("utf-8").replace('ascendClassId="0" ascendancyInternalId=""', 'ascendClassId="1" ascendancyInternalId="Druid1"')
+        got = [{n["id"] for n in self.tool.ask(M.Context(b, {}, [], {}), "graph", reach=20)["nodes"]} for b in (x, x.replace('nodes="2863', 'nodes="5571,11335,2863'))]
+        self.assertFalse(got[0] - got[1]); self.assertGreater(len(got[1] - got[0]), 5)
+
     def test_a_new_export_keeps_goals_and_ideas(self):
         f = str(BUILDS / "ranger.xml"); self.play("start", f, "--name", "again"); self.play("goals", "--boss", "Snipe", "--boss-weight", "80"); self.play("idea", "Better ring", "--try", "ring 1 mod +30 to maximum Life")
         code, text = self.play("import", f); self.assertEqual(code, 0, text); self.assertIn("updated", text)
