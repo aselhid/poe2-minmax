@@ -1,0 +1,52 @@
+# Builds the LuaJIT in engine/versions.json for every system and puts it in a release. Run it by hand after changing that version,
+# then copy the printed checksums into engine/versions.json.
+name: LuaJIT builds
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, name: macos-arm64 }
+          - { os: macos-15-intel, name: macos-x86_64 }
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: ubuntu-22.04-arm, name: linux-arm64 }
+          - { os: windows-2022, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the source
+        shell: bash
+        run: |
+          sha=$(python3 -c 'import json; print(json.load(open("engine/versions.json"))["luajit"])' || python -c 'import json; print(json.load(open("engine/versions.json"))["luajit"])')
+          git init -q src && git -C src fetch -q --depth 1 https://github.com/LuaJIT/LuaJIT.git "$sha" && git -C src checkout -q FETCH_HEAD && mkdir out
+      - if: runner.os != 'Windows'
+        run: |
+          [ "$(uname)" != Darwin ] || export MACOSX_DEPLOYMENT_TARGET=12.0
+          make -C src -j4 && cp src/src/luajit out/luajit-${{ matrix.name }}
+          out/luajit-${{ matrix.name }} -e 'assert(jit.status()) print(jit.version, jit.os, jit.arch)'
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cd src\src
+          call msvcbuild.bat static
+          copy luajit.exe ..\..\out\luajit-${{ matrix.name }}.exe
+          ..\..\out\luajit-${{ matrix.name }}.exe -e "assert(jit.status()) print(jit.version, jit.os, jit.arch)"
+      - uses: actions/upload-artifact@v4
+        with: { name: "luajit-${{ matrix.name }}", path: out }
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=luajit-$(python3 -c 'import json; print(json.load(open("engine/versions.json"))["luajit"][:12])')
+          cd out && sha256sum luajit-*
+          gh release create "$tag" luajit-* --repo "$GITHUB_REPOSITORY" --title "LuaJIT for the setup" --notes "Unchanged builds of LuaJIT (MIT licence, https://luajit.org), made by .github/workflows/luajit.yml. ./minmax downloads the right one by itself."
