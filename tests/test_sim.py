@@ -113,6 +113,13 @@ class Fights(unittest.TestCase):
         f = fight(["Wing Blast"], rules=r("Power Charge"), start={"Power Charge": 1}, boss=False); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200 + 2000); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200 + 2000 + 200)
         f = fight(["Wing Blast"], rules=r("pack")); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200)
 
+    def test_ailments_need_their_chance(self):
+        """PoB's ignite is for nonstop use: 40 per second is 0.5 ignites at a time, so one is 80. Poison stacks, at most 2 of 10 each."""
+        def dots(kind, uses, **p):
+            f = fight(["wait 1 s"], boss=False); q = dict(part="x", const={}, hit=1, HitChance=100, **{kind + k: v for k, v in p.items()}); [f.hit("Claw", q) for _ in range(uses)]; f.damage = 0; f.advance(1); return f.damage
+        self.assertAlmostEqual(dots("Ignite", 1, DPS=40, Duration=4, Chance=100, StackPotential=.5, StacksMax=1), 80); self.assertAlmostEqual(dots("Ignite", 1, DPS=40, Duration=4, Chance=0, StackPotential=.5, StacksMax=1), 0)
+        self.assertAlmostEqual(dots("Poison", 1, DPS=20, Duration=4, Chance=100, StackPotential=3, StacksMax=2), 10); self.assertAlmostEqual(dots("Poison", 5, DPS=20, Duration=4, Chance=100, StackPotential=3, StacksMax=2), 20)
+
     def test_hits_for_every_charge_spent(self):
         r = {"Fire": dict(skill="Fire", confidence="looked up", spends=[dict(counter="Power Charge", amount="all")], hits="3 * spent", time="spent / 10")}
         f = fight(["Fire"], rules=r, start={"Power Charge": 2}, boss=False); f.use("Fire"); self.assertAlmostEqual(f.damage, 6 * 200); self.assertAlmostEqual(f.t, .2)

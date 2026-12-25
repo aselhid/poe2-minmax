@@ -8,6 +8,10 @@ SHOWN = re.compile(r"^(\d[\d,]*(?:\.\d+)?)\s*×\s*([a-z][a-z-]*?)-?(?=[A-Z]|$)",
 NOTE = re.compile(r"^~(?:price|b/o)\s+(\d[\d,]*(?:\.\d+)?)\s+([a-z][a-z-]*)", re.M | re.I)   # the seller's own note
 
 
+# lines with a colon that are no stats
+HEAD = re.compile(r"\s*(Item Class|Rarity|Requires|Requirements?|Level|Str(ength)?|Dex(terity)?|Int(elligence)?|Item Level|Sockets|Rune|Quality\b.*|Armour|Evasion( Rating)?|Energy Shield|Ward|Runic Ward|Block( chance)?|Spirit|(\w+ )?Damage|Critical Hit Chance|Attacks per Second|Reload Time|Weapon Range|Limited to|Radius|Charm Slots|Note|Fee|Stack Size|Unique ID|LevelReq|Crafted|Prefix|Suffix|Implicits|Unidentified|Corrupted)\s*:", re.I)
+
+
 def clean(line):
     l = line.replace("\u00a0", " ").replace("−", "-").replace("–", "-").replace("—", "-").strip()
     l = re.sub(r"^(?:[PSRC]\d*(?:\s*\+\s*[PSRC]\d*)*\s+)(?=[+\-\dA-Z])", "", l)   # affix tier label in front of the mod
@@ -44,7 +48,8 @@ def parse(text, ask):
             if m: it["shown"][key] = [float(x.replace(",", "")) for x in m.groups()]
         for l, k in zip(body, kinds):
             if l.lower() == "corrupted": it["corrupted"] = True
-            elif ":" in l and not l.startswith("Bonded"): continue
+            elif l.startswith("Grants Skill:") and not k.get("mod"): it["unknown"].append(l)
+            elif ":" in l and not l.startswith("Bonded") and not (l.startswith("Grants Skill:") and k.get("mod")): continue
             elif PRICE.search(l) and not k.get("mod"): continue
             elif k.get("mod"): it["mods"].append(l)
             elif re.search(r"\d", l) and re.search(r"%|\bto\b|increased|reduced|Gain|Adds|\+\d", l) and not re.search(r"\bago\b", l): it["unknown"].append(l)

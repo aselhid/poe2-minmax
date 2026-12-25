@@ -18,7 +18,7 @@ def check(xml):
 
 def weapon_sets(t, xml, level):
     """{gem: 1 or 2} and a list of the ones that were guessed. An export says it per skill, but a character import often marks every skill for both sets."""
-    base = {"enemyLevel": level}; info = t.ask(M.Context(xml, base, {}, {}), "overview"); second = re.search(r'<Slot itemId="[1-9]\d*"[^>]*? name="Weapon [12] Swap"', xml) or re.search(r'<Slot name="Weapon [12] Swap"[^>]*? itemId="[1-9]', xml)
+    base = {"enemyLevel": level}; info = t.ask(M.Context(xml, base, {}, {}), "overview"); second = any(s.endswith(" Swap") for s in M.worn_items(xml))
     out, guess, open_ = {}, [], []
     for g in info:
         if g["set1"] != g["set2"]: out[g["gem"]] = 1 if g["set1"] else 2
@@ -90,7 +90,7 @@ def begin(a, t, name):
     xml = M.read_build(a.code); check(xml); exact, xml = xml, C.newest_skills(xml)
     i = t.ask(M.Context(xml, {}, {}, {}), "info"); level = int(i["level"]); title = i["ascendancy"] if i["ascendancy"] not in (None, "", "None") else i["class"]
     if not i["groups"]: M.die("this build has no skills. In Path of Building, import the character with its skills and copy the code again")
-    d = paths.home(name or paths.tidy(a.name or title)); again = (d / "build.xml").exists(); d.mkdir(parents=True, exist_ok=True); before = (d / "build.xml").read_text() if again else None
+    d = paths.home(name if name in paths.names() else paths.tidy(name or a.name or title)); again = (d / "build.xml").exists(); d.mkdir(parents=True, exist_ok=True); before = (d / "build.xml").read_text() if again else None
     if again and before != xml: (d / "old").mkdir(exist_ok=True); shutil.copy(d / "build.xml", d / "old" / f"{time.strftime('%Y%m%d-%H%M%S')}.xml")
     sets, guess = weapon_sets(t, xml, level); S = survey(t, xml, level, sets); bp, pp = suggest(S); boss, pack = (x and x[0] + (f"/{x[1]}" if x[1] else "") for x in (bp, pp))
     (d / "build.xml").write_text(xml); (d / "as-exported.xml").write_text(exact); paths.use(d.name)
@@ -121,12 +121,12 @@ def penalty(xml, level):
 
 def hints(xml, level, info, S):
     """What is plainly missing from the build, or from the export."""
-    L = []; one = [m[1].replace("&apos;", "'") for x in re.findall(r"<Skill [^>]*?>.*?</Skill>", xml, re.S) if x.count("<Gem ") == 1 and (m := re.search(r'nameSpec="([^"]*)"', x))]; bare = [g["gem"] for g in S if g["gem"] in one and any(p["boss"] > 0 for p in g["parts"]) and not g["basic"]]
+    L = [f"Path of Building doesn't know {n}, so nothing about it is counted. A newer version may: ./minmax update" for n in info.get("unknown") or []]; one = [m[1].replace("&apos;", "'") for x in re.findall(r"<Skill [^>]*?>.*?</Skill>", xml[slice(*M.active(xml, "Skill"))], re.S) if x.count("<Gem ") == 1 and (m := re.search(r'nameSpec="([^"]*)"', x))]; bare = [g["gem"] for g in S if g["gem"] in one and any(p["boss"] > 0 for p in g["parts"]) and not g["basic"]]
     if bare: L.append(f"no support gems in {', '.join(bare)}. See ./minmax supports \"{bare[0]}\"")
     if level >= 30 and info["ascendancy"] in (None, "", "None"): L.append("no ascendancy")
     v = re.findall(r'<Spec [^>]*\bnodes="([\d,]*)"', xml); i = int((re.search(r'<Tree [^>]*activeSpec="(\d+)"', xml) or [0, 1])[1]); n = len(v[min(i, len(v)) - 1].split(",")) if v else 0
     if n < level - 5: L.append(f"only {n} passives at level {level}")
-    if not re.search(r'<Slot (?=[^>]*name="Flask)(?=[^>]*itemId="[1-9])', xml): L.append("no flasks, so ask what they say if Mana matters")
+    if not any(s.startswith("Flask") for s in M.worn_items(xml)): L.append("no flasks, so ask what they say if Mana matters")
     if L: print("\nMissing from this export, or from the build:\n" + "\n".join("  " + x for x in L))
 
 

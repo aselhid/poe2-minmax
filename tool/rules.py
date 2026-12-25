@@ -82,6 +82,36 @@ class Rules:
         return self
 
 
+AT = ("crowd", "front", "you")
+
+
+def fit(R, t, names):
+    """What is wrong in the rules of these skills when compared with Path of Building: names in formulas, parts, and whom or what a rule waits for."""
+    import sim
+    F = {f["name"]: f for f in t.ask(None, "facts", names=sorted(names))}; out = set(t.ask(None, "outputs")) | {"power", "spent", "corpses", "level"}; bad = []; gems = set(t.ask(None, "gems")); config = set(t.ask(None, "config_names"))
+    buffs = {r["buff"].get("name", n).lower() for n, r in R.skills.items() if r.get("buff")}; counters = {c.lower() for c in R.counters}
+    for n in sorted(names):
+        r, f = R.skills[n], R.files[n].name
+        if not F[n].get("sets"): bad.append(f"{f}: PoB knows no skill called '{n}'"); continue
+        known = out | {k for s in F[n]["sets"] for k in s["stats"]}
+        bad += [f"{f}: PoB knows no '{w}' for this skill" for x in formulas(r) for w in words(x) if w not in known]
+        labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{f}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get("channel", {}).get("part"), r.get("lasts", {}).get("part")] if p and p not in labels]
+        def walk(d):
+            for k, v in d.items():
+                if isinstance(v, dict) and k != "pob": walk(v)
+                elif k == "pob": bad.extend(f"{f}: PoB has no setting '{x}'" for x in v if x not in config)
+                elif k == "from": bad.extend(f"{f}: from = '{x}'. There are: {', '.join(FROM)}, or the name of a skill" for x in (v if isinstance(v, list) else [v]) if x not in FROM and x not in gems)
+                elif k == "at" and v not in AT: bad.append(f"{f}: at = '{v}'. There are: {', '.join(AT)}")
+                elif k == "per" and v != "power" and v.lower() not in counters: bad.append(f"{f}: per = '{v}' is neither 'power' nor a counter")
+                elif k == "damage" and v not in out: bad.append(f"{f}: damage = '{v}'. PoB has: {', '.join(sorted(x for x in out if x.endswith(('DPS', 'Dot'))))}")
+                elif k in ("if", "if_spent", "blocked_by"):
+                    x = re.sub(r"^(no|full|\d+) ", "", v).lower()
+                    if x not in counters | buffs and v not in sim.CONDITIONS: bad.append(f"{f}: {k} = '{v}'. There are: {', '.join(sim.CONDITIONS)}, a counter or a buff")
+                elif isinstance(v, list): [walk(x) for x in v if isinstance(x, dict)]
+        walk(r)
+    return bad
+
+
 def words(x):
     """The PoB names in a formula such as "base_skill_effect_duration / 1000" or "1 + corpses_to_consume"."""
     return [w for w in str(x).split(" ") if w and not re.fullmatch(r"[-+*/]|[\d.]+", w)] if isinstance(x, str) else []
@@ -127,12 +157,8 @@ def cmd_rules(a, t, pr):
             print(f"  rules: {R.files[f['name']].relative_to(paths.ROOT) if f['name'] in R.skills else 'none. Write my/rules/' + slug(f['name']) + '.toml, see rules/README.md'}")
         return
     if a.check:
-        F = {f["name"]: f for f in t.ask(None, "facts", names=list(R.skills))}; out = set(t.ask(None, "outputs")) | {"power", "spent", "corpses", "level"}; bad = list(R.bad); lines = []
+        bad = R.bad + fit(R, t, R.skills); lines = []
         for n, r in R.skills.items():
-            if not F[n].get("sets"): bad.append(f"{R.files[n].name}: PoB knows no skill called '{n}'"); continue
-            known = out | {k for s in F[n]["sets"] for k in s["stats"]}
-            bad += [f"{R.files[n].name}: PoB knows no '{w}' for this skill" for x in formulas(r) for w in words(x) if w not in known]
-            labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{R.files[n].name}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get("channel", {}).get("part"), r.get("lasts", {}).get("part")] if p and p not in labels]
             lines += [(R.files[n].name, re.sub(r"\{[^}]+\}", "10", l)) for b in [r.get("buff", {}), *r.get("spends", [])] for l in b.get("lines", [])]
         stats = set(t.ask(None, "stat_names")); bad += [f"_lines.toml: no skill in PoB has the stat '{l['stat']}'" for l in R.lines if l.get("stat") and l["stat"] not in stats]
         if lines: bad += [f"{f}: PoB can't read '{l}'" for (f, l), ok in zip(lines, t.ask(None, "lines", lines=[l for _, l in lines])) if not ok.get("mod")]

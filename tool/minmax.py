@@ -199,6 +199,9 @@ class Profile:
             p = tomllib.loads(Path(path).read_text())
         except FileNotFoundError:
             die(f"no profile at {path}")
+        except tomllib.TOMLDecodeError as e:
+            die(f"{path} has a mistake: {e}")
+        if not p.get("goals"): die(f"{path} has no goals. Set them with ./minmax goals --boss SKILL --pack SKILL")
         self.p = p
         self.xml = ""
         self.fight, self.changes, self.items = p.get("fight", {}), {k: dict(v) for k, v in p.get("changes", {}).items()}, p.get("items", {})
@@ -219,7 +222,7 @@ class Profile:
         self.tune, self.floors, self.tree = p.get("tuning", {}), p.get("floors", {}), p.get("tree", {})
 
     def weapon_sets(self, xml):
-        return {k: {"weapon_set": v["weapon_set"]} for k, v in self.changes.items() if "weapon_set" in v and not v.get("add") and f'nameSpec="{k}"' in xml}
+        return {k: {"weapon_set": v["weapon_set"]} for k, v in self.changes.items() if "weapon_set" in v and not v.get("add") and f'nameSpec="{k}"' in xml[slice(*active(xml, "Skill"))].replace("&apos;", "'")}
 
     def asks(self, item, changes=True, config=None, xml=None, items=None):
         """The PoB questions that score one tree."""
@@ -264,7 +267,9 @@ class Profile:
 
     def limits(self, now, s=None):
         """Hard limits as {stat: minimum}. "current" means no lower than the build has now, in weapon set s or in the worse one."""
-        st = now["stats"][s] if s in now["stats"] else {k: min(x[k] for x in now["stats"].values()) for k in self.floors}
+        st = now["stats"][s] if s in now["stats"] else {k: min(x.get(k, 0) for x in now["stats"].values()) for k in next(iter(now["stats"].values()))}
+        for k in self.floors:
+            if k not in st: die(f"[floors] in profile.toml names '{k}', which isn't a stat. There are: {', '.join(sorted(st))}")
         return {k: st[k] if v == "current" else float(v) for k, v in self.floors.items()}
 
     def broken(self, m, now, slack=0.005):
@@ -510,17 +515,37 @@ def encode(xml):
     return base64.urlsafe_b64encode(zlib.compress(xml.encode(), 9)).decode()
 
 
+def active(xml, kind):
+    """The set PoB uses, as (start, end) in the text. kind: Skill or Item. A build can hold several, such as one per level range."""
+    top = re.search(rf"<{kind}s\b[^>]*>", xml)
+    if not top: return 0, 0
+    n = re.search(rf'active{kind}Set="(\d+)"', top[0]); L = [m for m in re.finditer(rf"<{kind}Set\b[^>]*?(?:/>|>.*?</{kind}Set>)", xml, re.S)]
+    m = next((m for m in L if n and re.match(rf'<{kind}Set\b[^>]*?\bid="{n[1]}"', m[0])), L[0] if L else None)
+    return m.span() if m else (top.start(), (xml.find(f"</{kind}s>") + 1 or len(xml) + 1) - 1)
+
+
+def worn_items(xml):
+    """{slot: item text} of the item set in use."""
+    tag = lambda t, k: (m[1] if (m := re.search(rf'\b{k}="([^"]*)"', t)) else ""); a, b = active(xml, "Item")
+    raw = {tag(h, "id"): body for h, body in re.findall(r"<Item\b([^>]*[^/])>(.*?)</Item>", xml, re.S)}
+    return {tag(h, "name"): raw[tag(h, "itemId")] for h in re.findall(r"<Slot\b([^>]*)>", xml[a:b]) if tag(h, "itemId") in raw and tag(h, "name")}
+
+
 def read_build(x):
     """PoB XML from a code, or from a file that holds a code or the XML."""
     raw = Path(x).read_text("utf-8") if len(x) < 400 and Path(x).is_file() else x
     if "pobb.in/" in raw or "poe.ninja/" in raw: die("that is a link. Open it, copy the Path of Building code itself, and paste that")
-    return raw if raw.lstrip().startswith("<") else decode(raw)
+    if not raw.lstrip("\ufeff \r\n\t").startswith("<"): return decode(raw)
+    if "<PathOfBuilding2" not in raw: die("that is a Path of Exile 1 build. This tool is for Path of Exile 2" if "<PathOfBuilding" in raw else "that file isn't a Path of Building 2 build. In PoB use Import/Export, Generate, and copy the whole code")
+    if "</PathOfBuilding2>" not in raw: die("that build is cut off at the end. Copy or save it again, all of it")
+    return raw
 
 
 def decode(code):
     code = "".join(code.split())
     try:
-        x = zlib.decompress(base64.b64decode(code.replace("-", "+").replace("_", "/") + "=" * (-len(code) % 4))).decode()
+        z = zlib.decompressobj(); x = z.decompress(base64.b64decode(code.replace("-", "+").replace("_", "/") + "=" * (-len(code) % 4)), 50_000_000).decode()   # a real build is far below 50 MB
+        if not z.eof: raise ValueError
     except Exception:
         die("that is not a PoB code. In PoB use Import/Export, Generate, and copy the whole code")
     if "<PathOfBuilding2" not in x:
@@ -542,9 +567,11 @@ def cmd_show(a, t, pr):
 
 def cmd_compare(a, t, pr):
     """Score finished builds as they are, with the profile's goals and fight but none of its [changes] or [items]."""
+    import start
+    def checked(b): x = read_build(b); start.check(x); return x
     now = pr.score(t, [dict(item={}, changes=False)])[0]; rows = [("now", now)]
     for b in a.builds:
-        rows.append((Path(b).stem[:30] if len(b) < 400 else "pasted code", pr.score(t, [dict(item={}, changes=False, xml=read_build(b))])[0]))
+        rows.append((Path(b).stem[:30] if len(b) < 400 else "pasted code", pr.score(t, [dict(item={}, changes=False, xml=checked(b))])[0]))
     table(rows, now, pr); print()
     for n, m in rows[1:]:
         s = pr.worth(m, now) + pr.tune.get("ehp_weight", .25) * 100 * math.log(ehp(m) / ehp(now))
@@ -737,6 +764,11 @@ def main(argv, tool=None):
     try: next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
     except (FileNotFoundError, IsADirectoryError, PermissionError) as e: die(f"can't read {e.filename}")
     except UnicodeDecodeError: die("that file isn't plain text. Save it as UTF-8 text")
+    except Exception as e:
+        if os.environ.get("MINMAX_DEBUG"): raise
+        at = e.__traceback__
+        while at.tb_next: at = at.tb_next
+        die(f"something went wrong that this tool should have caught: {type(e).__name__}: {e} ({Path(at.tb_frame.f_code.co_filename).name}, line {at.tb_lineno}). Check the last change to profile.toml or character.toml. If they are fine, it's a bug: MINMAX_DEBUG=1 shows all of it")
     t.footer()
     if not tool: t.close()
 

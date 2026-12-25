@@ -324,6 +324,11 @@ function OPS.score_sets(r)
 	end
 	local function wear(set)
 		for name, was in pairs(worn) do tab.slots[name].selItemId = set[name] and id(name, set[name]) or was end
+		if not next(set) then return end
+		for _, x in ipairs({ "", " Swap" }) do -- an off-hand that doesn't go with the new weapon comes off, as in the game
+			local off = tab.slots["Weapon 2" .. x]
+			if off and (off.selItemId or 0) ~= 0 and not tab:IsItemValidForSlot(tab.items[off.selItemId], "Weapon 2" .. x, tab.slots) then off.selItemId = 0 end
+		end
 	end
 	local ok, R = pcall(score, r.sets, resolveSkill(r.skill), r.stats, nil, wear)
 	wear({})
@@ -417,7 +422,7 @@ end
 local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "LifeCost", "LifePerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "StoredUses", "CastRate", "HeavyStunBuildupAvg", "FreezeBuildupAvg",
 	"Mana", "ManaRegenRecovery", "Life", "LifeRegenRecovery", "EnergyShield", "MaximumRage", "RageRegenRecovery", "PowerChargesMax", "PowerChargesDuration", "FrenzyChargesMax", "FrenzyChargesDuration", "EnduranceChargesMax", "EnduranceChargesDuration",
 	"CritChance", "CritMultiplier", "AreaOfEffectRadius", "AreaOfEffectMod", "ChainMax", "PierceCount", "ForkCountMax", "ProjectileCount", "TotalDot", "TotemPlacementTime", "ActiveTotemLimit",
-	"IgniteDPS", "IgniteDuration", "IgniteChance", "BleedDPS", "BleedDuration", "PoisonDPS", "PoisonDuration", "ShockChance", "EnergyShieldRegenRecovery" }
+	"IgniteDPS", "IgniteDuration", "IgniteChance", "BleedDPS", "BleedDuration", "PoisonDPS", "PoisonDuration", "PoisonChance", "BleedChance", "IgniteStackPotential", "IgniteStacksMax", "BleedStackPotential", "BleedStacksMax", "PoisonStackPotential", "PoisonStacksMax", "ShockChance", "EnergyShieldRegenRecovery" }
 
 -- What a skill does at one level, by PoB's stat names: the constants, and the numbers that grow with the level and quality
 local function statsOf(gd, ge, set, level, quality)
@@ -556,15 +561,22 @@ function OPS.gems() -- offline gem facts
 	return L
 end
 function OPS.info() -- what is in the build
-	local G = {}
+	local G, unknown = {}, {}
 	for i, g in ipairs(groups()) do
 		local s = {}
+		for _, x in ipairs(g.gemList) do if not x.gemData and (x.nameSpec or "") ~= "" then unknown[#unknown + 1] = x.nameSpec end end
 		for j = 2, #g.gemList do s[#s + 1] = g.gemList[j].nameSpec end
 		local a, parts = g.gemList[1], {}
 		if a then for _, x in ipairs(a.gemData and not a.gemData.grantedEffect.support and labelled(a.gemData) or {}) do parts[#parts + 1] = x.label end
 			G[#G + 1] = { gem = a.nameSpec, level = a.level, quality = a.quality, supports = s, parts = parts, enabled = g.enabled } end
 	end
-	return { class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, groups = G }
+	return { class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, groups = G, unknown = unknown }
+end
+-- Every setting of the Configuration tab. PoB ignores a name it doesn't know
+function OPS.config_names()
+	local L = {}
+	for _, x in ipairs(require("Modules.ConfigOptions")) do if x.var then L[#L + 1] = x.var end end
+	table.sort(L); return L
 end
 -- Which copied lines are item bases, and which are mods PoB can calculate
 local BASE

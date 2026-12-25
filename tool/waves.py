@@ -156,4 +156,4 @@ def report(name, S, labels, loop, R, level):
         if len(K) > 1:
             for w, o in OTHER.items(): q = [measure(k, {**loop, **o}, base, 15) for k in K]; print(f"    if {w:<28} " + ", ".join(f"{q[0]['time'] / x['time']:.2f}x ({q[0]['time']:.2f} to {x['time']:.2f} s)" for x in q[1:]))
     for s in S: s.config.pop("enemyLevel", None)
-    sim.basis(K[0]); print("  guesses: pack size, monster life by rarity and how they move. See [waves] in rules/_fight.toml")
+    sim.basis(K); print("  guesses: pack size, monster life by rarity and how they move. See [waves] in rules/_fight.toml")

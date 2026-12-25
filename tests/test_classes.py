@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent; BUILDS = ROOT / "tests/builds"
 sys.path.insert(0, str(ROOT / "tool"))
 import minmax as M, paths
+os.environ["MINMAX_DEBUG"] = "1"   # show the whole error when a command breaks
 
 CORE = [["show"], ["try", "custom 20% increased Damage", "ring 1 mod +30 to maximum Life"], ["next", "--points", "3"], ["uniques", "--slot", "amulet", "--top", "3"], ["goals"], ["rules"], ["sim", "--with", "custom 20% increased Damage"]]
 MORE = {"huntress": [["tree", "--moves", "6", "--quiet"]], "sorceress": [["together", "--moves", "4", "--quiet"]], "witch": [["tree", "--moves", "4", "--quiet"]]}
@@ -67,6 +68,56 @@ class Classes(unittest.TestCase):
         with open(paths.MY / "np/profile.toml", "a", encoding="utf-8") as p: p.write('\n[loops.boss]\nseconds = 20\nsteps = ["Tempest Bell if ready", "Ice Strike 3 times"]\n')
         code, text = self.play("sim"); self.assertEqual(code, 1); self.assertIn('--with "add Tempest Bell"', text)
         code, text = self.play("sim", "--with", "add Tempest Bell 9"); self.assertEqual(code, 0, text); self.assertIn("no 'now' to compare", text)
+
+    # ---- builds as people really have them
+    def begin(self, name, xml):
+        f = paths.MY / f"{name}.xml"; f.write_text(xml, "utf-8"); return self.play("start", str(f), "--name", name)
+
+    def test_there_can_be_several_sets(self):
+        """Guides keep one set of skills and items per level range. Only the active ones count, and an item with a variant is still an item."""
+        import character as C
+        x = (BUILDS / "sorceress.xml").read_text("utf-8"); a, b = M.active(x, "Skill"); skills = x[a:b]; c, d = M.active(x, "Item"); items = x[c:d]
+        wand = re.search(r'<Slot[^>]*name="Weapon 1"[^>]*>', items)[0]; n = re.search(r'itemId="(\d+)"', wand)[1]; body = re.search(rf'<Item id="{n}">(.*?)</Item>', x, re.S)
+        y = x[:c] + items + items.replace('<ItemSet id="1"', '<ItemSet id="2"').replace(wand, wand.replace(f'itemId="{n}"', 'itemId="99"')) + x[d:]
+        y = y.replace(skills, skills + skills.replace('<SkillSet id="1"', '<SkillSet id="2"')); y = y.replace(body[0], f'<Item id="{n}" variant="1">{body[1]}</Item><Item id="99">{body[1]}500% increased Spell Damage\n</Item>')
+        code, text = self.begin("sets", y); self.assertEqual(code, 0, text); self.assertIn("Spark", text); self.assertNotIn("left out", text)
+        self.assertNotIn("500%", M.worn_items(y)["Weapon 1"]); code, text = self.play("try", "weapon quality 1"); self.assertEqual(code, 0, text); self.assertNotIn("2.", text.split("now ")[1].split("\n")[1][:40])
+
+    def test_only_a_second_import_is_cleaned_up(self):
+        import character as C
+        g = lambda *L: '<Skills activeSkillSet="1"><SkillSet id="1">' + "".join(f'<Skill enabled="true"><Gem nameSpec="{n}"/></Skill>' for n in L) + "</SkillSet></Skills>"
+        self.assertEqual(C.newest_skills(g("Spark", "Arc", "Comet", "Arc")).count("<Skill "), 4)
+        with contextlib.redirect_stdout(io.StringIO()): self.assertEqual(C.newest_skills(g("Spark", "Arc", "Spark", "Arc", "Comet")).count("<Skill "), 3)
+
+    def test_what_path_of_building_doesnt_know(self):
+        """New skills, other tree versions, misspelled settings and broken files are said out loud."""
+        x = (BUILDS / "sorceress.xml").read_text("utf-8")
+        code, text = self.begin("new-skill", re.sub(r'<Gem [^>]*nameSpec="Arc"[^>]*>', '<Gem enabled="true" level="9" quality="0" nameSpec="Totally New Skill"/>', x)); self.assertIn("doesn't know Totally New Skill", text)
+        self.begin("known", x); old = paths.MY / "old.xml"; old.write_text(re.sub(r'treeVersion="[^"]*"', 'treeVersion="0_1"', x), "utf-8")
+        for argv, want in ((["compare", str(old)], "passive tree 0.1"), (["try", "fight usePowerCharge=true"], "usePowerCharges"), (["try", "fight multiplierRage=abc"], "number"), (["mark", "x", "done"], "no idea called 'x'"), (["start", "<PathOfBuilding><Build/></PathOfBuilding>"], "Path of Exile 1"), (["start", x[:5000]], "cut off")):
+            code, text = self.play(*argv); self.assertEqual(code, 1, argv); self.assertIn(want, text)
+
+    def test_mistakes_in_the_profile(self):
+        self.play("start", str(BUILDS / "sorceress.xml"), "--name", "typos"); p = paths.MY / "typos/profile.toml"; good = p.read_text("utf-8")
+        for a, b, cmd, want in (("[fight]", "[fight]\nconditionEnemyShock = true", "show", "conditionEnemyShocked"), ("[floors]", "[floors]\nTotalEPH = 5", "show", "TotalEPH"), ("[fight]", "[fight", "show", "has a mistake"), ("[tree]", "[loops.boss]\nseconds = 9\n[tree]", "sim", "needs steps"), ("[tree]", '[loops.boss]\nseconds = 0\nsteps = ["Arc"]\n[tree]', "sim", "5 or more")):
+            p.write_text(good.replace("\n" + a, "\n" + b, 1), "utf-8"); code, text = self.play(cmd); self.assertEqual(code, 1, text); self.assertIn(want, text)
+
+    def test_a_wrong_name_in_a_rule_stops_the_simulation(self):
+        import rules
+        self.play("start", str(BUILDS / "sorceress.xml"), "--name", "rule"); g = dict(counter="Power Charge")
+        for bad in (dict(hits="number_of_hitz"), dict(gives=[dict(g, **{"from": "meelee"})]), dict(gives=[dict(g, per="Powr Charge")]), dict(gives=[dict(g, **{"if": "Powr Charge"})]), dict(area=dict(shape="circle", at="nowhere")), dict(lasts=dict(seconds=1, damage="TotalDopt"))):
+            R = rules.Rules(); R.skills["Arc"] = dict(skill="Arc", **bad); self.assertEqual(len(rules.fit(R, self.tool, ["Arc"])), 1, bad)
+
+    def test_a_staff_takes_the_focus_off(self):
+        """Ranking a weapon for both hands gives the same numbers as wearing it for real."""
+        import character as C, listings
+        self.begin("staff", (BUILDS / "sorceress.xml").read_text("utf-8")); pr = M.Profile(paths.home() / "profile.toml"); C.use(self.tool, pr); s = C.State(self.tool, pr); self.assertIn("Weapon 2", s.worn)
+        text = "Rarity: RARE\nTest\nAshen Staff\nQuality: 0\nImplicits: 0\n30% increased Spell Damage"; fast = pr.wear(self.tool, [{"Weapon 1": text}])[0]; s.items["Weapon 1"] = text; real = C.score([s])[0]
+        self.assertAlmostEqual(M.ehp(fast) / M.ehp(real), 1, delta=.002); self.assertAlmostEqual(fast["goal"]["boss"] / real["goal"]["boss"], 1, delta=.002)
+
+    def test_nothing_in_a_pasted_item_gets_lost(self):
+        self.play("start", str(BUILDS / "sorceress.xml"), "--name", "paste"); f = paths.MY / "j.txt"; f.write_text("Bright Eye\nSapphire\n12% increased Spell Damage\n---\nOdd Stick\nAshen Staff\nGrants Skill: Level 9 Whatever\n30% increased Spell Damage", "utf-8")
+        code, text = self.play("try", f"item {f}"); self.assertEqual(code, 0, text); self.assertIn("free jewel socket", text); self.assertIn("Grants Skill: Level 9 Whatever", text)
 
     def test_a_new_export_keeps_goals_and_ideas(self):
         f = str(BUILDS / "ranger.xml"); self.play("start", f, "--name", "again"); self.play("goals", "--boss", "Snipe", "--boss-weight", "80"); self.play("idea", "Better ring", "--try", "ring 1 mod +30 to maximum Life")

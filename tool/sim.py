@@ -37,7 +37,7 @@ class Kit:
         free = lambda g: g["attack"] and not g["parts"][0].get("ManaCost") and not g["parts"][0].get("ManaPerSecondCost") and not g["parts"][0].get("Cooldown") and g["parts"][0].get("Speed")
         self.filler = loop.get("filler") or max((n for n, g in self.skills.items() if free(g) and not R.skills.get(n, {}).get("needs")), key=lambda n: self.skills[n]["parts"][0].get("TotalDPS", 0), default=None)
         self.only = list(dict.fromkeys(self.names + self.auto + ([self.filler] if self.filler else [])))
-        self.rules = {n: R.skills[n] for n in self.skills if n in R.skills}; self.gives, self.more, self.source = {}, [], [n for n in self.only if n in self.rules]
+        self.rules = {n: R.skills[n] for n in self.skills if n in R.skills}; self.gives, self.more = {}, []; self.source = [n for n in self.skills if n in self.rules and (n in self.only or n in self.held or any(g.get("from", "own") != "own" for g in self.rules[n].get("gives", [])))]   # what the result rests on
         for n in self.skills:
             for g in self.rules.get(n, {}).get("gives", []) if n in self.only or any(g.get("from", "own") != "own" for g in self.rules.get(n, {}).get("gives", [])) else []: self.give(g, n, self.scope(n), 0)
         for l in R.lines:
@@ -163,7 +163,7 @@ class Fight:
             self.things = [x for x in self.things if x["until"] > self.t]
             for x in [x for x in self.things if x["dps"]]: self.keep(x["skill"], x["p"], x["dps"] * d)
             for kind, how in AILMENTS.items() if self.dots else ():
-                L = [v for (a, _), (until, v) in self.dots.items() if a == kind and until > self.t]
+                L = [v for (a, _), S in self.dots.items() if a == kind for until, v in S if until > self.t]
                 if L: self.burn(how(L) * d)
             if self.t >= len(self.curve) + 1: self.curve.append(self.damage)
 
@@ -245,7 +245,10 @@ class Fight:
             hard = 1 + self.rule["stun_harder"] * max(0, 1 - (self.t - self.last_stun) / self.rule["stun_recovery"]); self.bars["stun"] += p["stun"] * hits / hard; self.bars["freeze"] += p.get("FreezeBuildupAvg", 0) * hits
         if self.loop.get("ailments", True):
             for a in AILMENTS:
-                if p.get(a + "DPS") and p.get(a + "Duration"): self.dots[a, skill] = (self.t + p[a + "Duration"], p[a + "DPS"])
+                if not p.get(a + "DPS") or not p.get(a + "Duration"): continue
+                if not p["hit"] or a + "StackPotential" not in p: self.dots[a, skill] = [(self.t + p[a + "Duration"], p[a + "DPS"])]; continue   # a cloud poisons as long as it is there
+                most = max(1, p.get(a + "StacksMax", 1)); one = p[a + "DPS"] / min(most, max(p[a + "StackPotential"] * most, 1e-9)); n = hits * p.get("HitChance", 100) / 100 * p.get(a + "Chance", 100) / 100   # PoB's number is for using the skill without a pause
+                new = int(n) + (self.rng.random() < n % 1); self.dots[a, skill] = ([x for x in self.dots.get((a, skill), []) if x[0] > self.t] + [(self.t + p[a + "Duration"], one)] * new)[-int(most):]
         if not p["hit"]: return
         if self.k.shocks and self.rng.random() < p.get("ShockChance", 0) / 100: self.ill["shock"] = self.t + self.rule["shock"]
         if extra is None:
@@ -402,14 +405,14 @@ def report(name, k, loop, flask):
     print(f"  {'Damage':<16} {'':<9} {b:,.0f} per second" + ("" if loop.get("boss", True) else " to each enemy") + f", rounds of {mid([r[1] for f in dry for r in f.rounds[:-1]] or [dry[0].t]):.0f} s"); return b
 
 
-def basis(k):
-    """What the result rests on: the least certain rule, and the skills without rules."""
-    R = [(k.R.skills[n], n) for n in k.source]; order = RU.CONFIDENCE; bare = [n for n in k.only if n not in k.rules]
+def basis(K):
+    """What the result rests on, over all variants: the least certain rule, and the skills without rules."""
+    k = K[0]; every = lambda f: list(dict.fromkeys(x for y in K for x in f(y))); R = [(k.R.skills[n], n) for n in every(lambda y: y.source)]; order = RU.CONFIDENCE; bare = every(lambda y: [n for n in y.only if n not in y.rules])
     if R: w = max(R, key=lambda x: order.index(x[0]["confidence"]))[0]["confidence"]; print(f"  rules: {', '.join(n + ' (' + r['confidence'] + ')' for r, n in R)}. The weakest is '{w}'")
     for r, n in R:
         if r.get("note"): print(f"    {n}: {r['note']}")
     if bare: print(f"  no rules, so only PoB's numbers count: {', '.join(bare)}. ./minmax rules \"{bare[0]}\" shows what PoB knows about it")
-    for o in dict.fromkeys(k.odd): print(f"  not simulated: {o}")
+    for o in every(lambda y: y.odd): print(f"  not simulated: {o}")
 
 
 def cmd_sim(a, t, pr):
@@ -417,9 +420,12 @@ def cmd_sim(a, t, pr):
     names = a.loop or [n for n, l in loops.items() if not l.get("extra")]
     for n in names:
         if n not in loops: M.die(f"no loop '{n}', only {', '.join(loops)}")
+        if not isinstance(loops[n].get("steps"), list) or not loops[n]["steps"]: M.die(f"[loops.{n}] needs steps, a list of skills in the order they are used")
+        if loops[n].get("seconds", 60) < 5: M.die(f"[loops.{n}]: seconds has to be 5 or more")
     s0 = C.State(t, pr); pick = {i["name"].lower(): i for i in s0.c.get("idea", [])}; changes = a.change or []; S = [s0] + [s0.copy().put(pick[x.lower()]["try"] if pick.get(x.lower(), {}).get("try") else x) for x in changes]
     flask = s0.c.get("flasks", {}).get("mana"); print(f"Character: PoB export of {pr.exported}, level {s0.level}" + (", plus: " + ", ".join(pr.since) if pr.since else ""))
     every, tags = S, ["now"] + changes
+    if bad := RU.fit(R, t, {n for s in S for n in s.skills if n in R.skills}): M.die("something is wrong in the rules:\n  " + "\n  ".join(bad))
     for n in names:
         loop = loops[n]; new = {step(x)[0] for x in [*loop.get("steps", []), *loop.get("after", [])]} - set(s0.skills); new = {x for x in new if any(x in s.skills for s in every)}   # skills that only a change adds
         S, T = zip(*[(s, x) for s, x in zip(every, tags) if new <= set(s.skills)] or M.die(f"the loop {n} needs {', '.join(sorted(new))} together, in one --with, with ; between them"))
@@ -427,5 +433,5 @@ def cmd_sim(a, t, pr):
         if loop.get("waves"): import waves; waves.report(n, list(S), list(T), {**R.fight["waves"], **loop}, R, pr.fight["enemyLevel"]); continue
         loop.setdefault("seconds", 60); K = [Kit(s, loop, R) for s in S]; got = [report(n if x == "now" else f"{n}, with {x}", k, loop, flask) for x, k in zip(T, K)]
         for x, d in zip(T[1:], got[1:]): print(f"\n  {x}: " + (f"{d / got[0]:.2f}x damage over the whole fight" if got[0] else "nothing to compare, because the loop deals no damage"))
-        basis(K[0])
+        basis(K)
         if a.timeline: log = []; Fight(K[0], loop, 0, log=log).run(); print("\n  one fight, step by step:"); print("\n".join(log[:a.timeline]))

@@ -38,7 +38,8 @@ HELP = """changes, one alternative per argument, joined with ; when they belong 
 
 
 def load():
-    return tomllib.loads(FILE().read_text()) if FILE().exists() else None
+    try: return tomllib.loads(FILE().read_text()) if FILE().exists() else None
+    except tomllib.TOMLDecodeError as e: M.die(f"{FILE()} has a mistake: {e}")
 
 
 class State:
@@ -51,8 +52,7 @@ class State:
         info = t.ask(M.Context(pr.xml, {}, {}, {}), "info"); self.level = info["level"]
         self.skills = {g["gem"]: list(g["supports"]) for g in info["groups"]}
         self.gems = t.ask(None, "gems")
-        self.raw = {b[0]: b[1] for b in re.findall(r'<Item id="(\d+)">(.*?)</Item>', pr.xml, re.S)}
-        self.worn = {n: self.raw[i] for i, n in re.findall(r'<Slot itemId="(\d+)"[^>]*? name="([^"]+)"', pr.xml) if i in self.raw}
+        self.worn = M.worn_items(pr.xml)
         self.G, self.unshocks = None, False
 
     def copy(self):
@@ -176,7 +176,7 @@ class State:
             if "Flask" in it["type"] or not P or P[0] not in SLOTS.values(): M.die(f"{it['name']} is a {it['type']}, which this character doesn't wear or PoB doesn't score")
             self.items[P[0]] = it["text"]; self.note += [f"NOT COUNTED, PoB can't read it: {l}" for l in it["bad"]]
         elif m := f(r"custom (.+)"): self.known([m[1]]); self.config["customMods"] = "\n".join(filter(None, [self.config.get("customMods"), m[1]]))
-        elif m := f(r"fight (\w+)=(.+)"): v = m[2]; self.config[m[1]] = {"true": True, "false": False}.get(v.lower()) if v.lower() in ("true", "false") else float(v)
+        elif m := f(r"fight (\w+)=(.+)"): v = m[2].strip(); real(self.t, {m[1]: v}, "this change"); self.config[m[1]] = {"true": True, "false": False}.get(v.lower()) if v.lower() in ("true", "false") else float(v) if re.fullmatch(r"[-+]?\d+(\.\d+)?", v) else v if re.match(r"enemyIsBoss$", m[1]) else M.die(f"'{v}' has to be a number, true or false")
         elif m := f(r"passives? (.+)"):
             for p in m[1].split(","):
                 q = re.fullmatch(r"(.+?)(?: set ([12]))?(?: (str|dex|int))?", p.strip(), re.I); self.passive(q[1], int(q[2] or 0), {"str": 1, "dex": 2, "int": 3}[(q[3] or "str").lower()])
@@ -236,7 +236,10 @@ def assume(t, pr):
 
 def use(t, pr):
     """Called for every command: the build in character.toml plus what is marked done replaces the one in the profile."""
-    c = load()
+    c = load(); real(t, pr.fight, "[fight] in profile.toml")
+    for part in ("goals", "loops"):
+        for k, g in pr.p.get(part, {}).items(): real(t, g.get("fight", {}), f"[{part}.{k}] in profile.toml")
+    for k, g in pr.p.get("checks", {}).items(): real(t, g, f"[checks] {k} in profile.toml")
     if not c: return
     pr.xml = (paths.home() / "build.xml").read_text(); done = [i for i in c.get("idea", []) if i["status"] == "done" and i.get("try")]
     pr.since = [i["name"] for i in done]; pr.exported = c.get("exported")
@@ -270,6 +273,14 @@ def title(b, w):
 
 
 NICE = {"conditionEnemyShocked": "enemy shocked", "conditionEnemyHeavyStunned": "enemy heavily stunned", "conditionEnemyImmobilised": "enemy immobilised"}
+def real(t, names, where):
+    """Settings of the fight have to be ones PoB knows, because it ignores all others without a word."""
+    import difflib
+    known = t.ask(None, "config_names")
+    for n in names:
+        if n != "customMods" and n not in known: M.die(f"{where}: Path of Building has no setting called '{n}'" + (f". Did you mean {' or '.join(L)}?" if (L := difflib.get_close_matches(n, known, 3, .75)) else ""))
+
+
 def fight(pr, s):
     """What the numbers take for granted, in words."""
     f = {**pr.fight, **s.config}; L = [f"level {f['enemyLevel']:g} {'boss' if f.get('enemyIsBoss') not in (None, 'None') else 'enemy'}"] if "enemyLevel" in f else []
@@ -302,7 +313,7 @@ def read_items(t, text):
         if not part.strip(): continue
         L = [listings.clean(l) for l in part.splitlines() if l.strip() and not re.match(r"\s*(-{8,}|\{.*\}|\(.*\))\s*$", l)]; k = t.ask(None, "lines", lines=L); at = next((i for i, x in enumerate(k) if x.get("base")), None)
         if at is None: M.die("no item type found in:\n" + part.strip() + "\nEach item needs its name, then its type (such as Sapphire Ring), then its stats. Put --- between two items")
-        mods = [(l, x) for i, (l, x) in enumerate(zip(L, k)) if i > at and ":" not in l and not x.get("base")]; q = re.search(r"Quality:?\s*\+?(\d+)", part)
+        mods = [(l, x) for i, (l, x) in enumerate(zip(L, k)) if i > at and not (listings.HEAD.match(l) and not x.get("mod")) and not x.get("base")]; q = re.search(r"Quality:?\s*\+?(\d+)", part)
         uniq = bool(re.search(r"^\s*(rarity:\s*)?unique\s*$", part, re.I | re.M)); bad = [l for l, x in mods if not x.get("mod")]
         name = L[at - 1] if at and ":" not in L[at - 1] else L[at]
         # the charm slots are an implicit, everything else scores the same either way
@@ -344,6 +355,9 @@ def cmd_try(a, t, pr):
         if not m: rows.append((x, s0.copy().put(pick[x.lower()]["try"] if x.lower() in pick and pick[x.lower()].get("try") else x), x)); continue
         for it in read_items(t, item_file(m[1]).read_text("utf-8")):
             if "Flask" in it["type"]: flasks.append(it); continue
+            if it["type"] == "Jewel":
+                s = s0.copy(); s.note += [f"NOT COUNTED, PoB can't read it: {l}" for l in it["bad"]] + ["counted by its stats alone, as if you had a free jewel socket"]
+                s.config["customMods"] = "\n".join(filter(None, [s.config.get("customMods"), *it["text"].split("Implicits: 0\n", 1)[1:]])); rows.append((it["name"], s, it["name"] + " " + it["base"])); continue
             for sl in [s0.slot(m[2])] if m[2] else s0.places(it["type"]):
                 if sl not in SLOTS.values(): M.die(f"{it['name']} is a {it['type']}, which this character doesn't wear")
                 s = s0.copy(); s.items[sl] = it["text"]; s.note += [f"NOT COUNTED, PoB can't read it: {l}" for l in it["bad"]]
@@ -441,7 +455,7 @@ def cmd_next(a, t, pr):
 
 def cmd_mark(a, t, pr):
     text = FILE().read_text(); parts = re.split(r"(?m)^(?=\[\[idea\]\])", text); hit = [k for k, p in enumerate(parts) if k and tomllib.loads(p)["idea"][0]["name"].lower() == a.name.lower()]
-    if not hit: M.die(f"no idea called '{a.name}'. There are: " + ", ".join(i["name"] for i in load()["idea"]))
+    if not hit: M.die(f"no idea called '{a.name}'. There are: " + (", ".join(i["name"] for i in load().get("idea", [])) or "none"))
     if a.status == "rejected" and not a.why: M.die("say why with --why, in the player's own words")
     p = re.sub(r"(?m)^status = .*$", f'status = "{a.status}"', parts[hit[0]]); p = re.sub(r"(?m)^date = .*$", f"date = {datetime.date.today()}", p)
     if a.why: p = re.sub(r"(?m)^why = .*\n", "", p); p = re.sub(r"(?m)^(status = .*)$", lambda m: m[1] + f"\nwhy = {json.dumps(a.why, ensure_ascii=False)}", p)
@@ -474,9 +488,13 @@ def imported():
 
 def newest_skills(xml):
     """Importing again in PoB without "delete skills" keeps the older copies above the new ones. Only the last import counts."""
-    L = re.findall(r"[ \t]*<Skill [^>]*?(?:/>|>.*?</Skill>)\n?", xml, re.S); names = [(re.search(r'nameSpec="([^"]*)"', x) or [0, ""])[1] for x in L]; seen, k = set(), len(L)
-    while k and names[k - 1] not in seen: k -= 1; seen.add(names[k])
-    for x in L[:k]: xml = xml.replace(x, "", 1)
+    at, end = M.active(xml, "Skill"); now = xml[at:end]   # the other skill sets stay as they are
+    L = re.findall(r"[ \t]*<Skill [^>]*?(?:/>|>.*?</Skill>)\n?", now, re.S); names = [(re.search(r'nameSpec="([^"]*)"', x) or [0, ""])[1] for x in L]; seen, k = set(), len(L)
+    while k and (not names[k - 1] or names[k - 1] not in seen): k -= 1; seen.add(names[k])
+    old = {n for n in names[:k] if n}; both = old & seen
+    if len(both) < 2 or len(both) < len(old) / 2: return xml   # the same gem twice, not a second import
+    for x in L[:k]: now = now.replace(x, "", 1)
+    xml = xml[:at] + now + xml[end:]
     if k: print(f"left out {k} skill copies from older imports, kept: {', '.join(names[k:])}")
     return xml
 
@@ -488,8 +506,8 @@ def changed(t, old, new):
         S = {f"{g['gem']}": f"level {g['level']}" + (f" q{g['quality']}" if g["quality"] else "") + ": " + (", ".join(g["supports"]) or "no supports") for g in i["groups"]}
         ids = re.search(r'<Spec [^>]*? nodes="([^"]*)"', x)[1].split(","); ws = {n: k for k in (1, 2) for n in (re.search(rf'<WeaponSet{k} nodes="([^"]*)"', x) or [0, ""])[1].split(",")}
         S.update({f"passive {n}": N.get(n, "ascendancy or quest passive") + (f" (set {ws[n]})" if n in ws else "") for n in ids})
-        R = dict(re.findall(r'<Item id="(\d+)">(.*?)</Item>', x, re.S)); tidy = lambda r: "; ".join(l for l in (re.sub(r"\{[^}]*\}", "", q).strip() for q in r.splitlines()) if l and not re.match(r"<ModRange|Unique ID|Crafted|Prefix: None|Suffix: None|Rarity|LevelReq|Item Level|Implicits", l))
-        S.update({n: tidy(R[k]) for k, n in re.findall(r'<Slot itemId="(\d+)"[^>]*? name="([^"]+)"', x) if k in R}); return i["level"], S
+        tidy = lambda r: "; ".join(l for l in (re.sub(r"\{[^}]*\}", "", q).strip() for q in r.splitlines()) if l and not re.match(r"<ModRange|Unique ID|Crafted|Prefix: None|Suffix: None|Rarity|LevelReq|Item Level|Implicits", l))
+        S.update({n: tidy(r) for n, r in M.worn_items(x).items()}); return i["level"], S
     (l0, a), (l1, b) = read(old), read(new); print(f"\nSince the last export (level {l0} to {l1}):")
     for k in sorted(set(a) | set(b)):
         if a.get(k) != b.get(k): print(f"  {k}: " + (f"{a[k]}  ->  " if k in a else "new, ") + b.get(k, "gone"))
