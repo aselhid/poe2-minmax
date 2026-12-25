@@ -1,0 +1,8 @@
+skill = "Shadow Assault"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Shadow Assault'"
+confidence = "looked up"
+note = "Counts one Shade"
+
+[[extra]]
+when = "use"
+part = "Shade Dash"

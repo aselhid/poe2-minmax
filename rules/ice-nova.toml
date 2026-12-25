@@ -1,0 +1,14 @@
+skill = "Ice Nova"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Ice Nova'"
+confidence = "looked up"
+note = "Counts one nova per use. Casting it at a Frostbolt only moves it"
+
+[[spends]]
+counter = "Cold Infusion"
+amount = 1
+part = "Cold-Infused"
+
+[area]
+shape = "circle"
+at = "you"
+radius = "AreaOfEffectRadius"

@@ -1,0 +1,15 @@
+skill = "Gas Arrow"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Gas Arrow'"
+confidence = "looked up"
+note = "The explosion needs a Detonator Skill and isn't counted"
+
+[lasts]
+seconds = "Duration"
+part = "Gas Cloud"
+damage = "PoisonDPS"
+hit_too = true
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "active_skill_base_area_of_effect_radius"

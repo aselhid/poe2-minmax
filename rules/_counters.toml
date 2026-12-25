@@ -5,19 +5,19 @@
 ["Power Charge"]
 max = "PowerChargesMax"
 seconds = "PowerChargesDuration"
-source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (the game's text on Charges)"
 confidence = "looked up"
 
 ["Frenzy Charge"]
 max = "FrenzyChargesMax"
 seconds = "FrenzyChargesDuration"
-source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (the game's text on Charges)"
 confidence = "looked up"
 
 ["Endurance Charge"]
 max = "EnduranceChargesMax"
 seconds = "EnduranceChargesDuration"
-source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (the game's text on Charges)"
 confidence = "looked up"
 
 [Rage]
@@ -36,4 +36,36 @@ confidence = "looked up"
 max = 99
 about = "In a wave every kill leaves one. In other loops: corpses = new ones per round"
 source = "every killed monster leaves a corpse unless a skill destroys it"
+confidence = "looked up"
+
+["Fire Infusion"]
+max = 3
+seconds = 20
+source = "the game's text on Elemental Infusions, from Path of Building"
+confidence = "looked up"
+
+["Cold Infusion"]
+max = 3
+seconds = 20
+source = "the game's text on Elemental Infusions, from Path of Building"
+confidence = "looked up"
+
+["Lightning Infusion"]
+max = 3
+seconds = 20
+source = "the game's text on Elemental Infusions, from Path of Building"
+confidence = "looked up"
+
+[Darkness]
+max = 30
+pause = 30
+loss = 1
+about = "How fast it drops after 30 seconds without a gain isn't known, 1 per second is a guess. That Rage and Darkness push each other out isn't simulated"
+source = ["the game's text on Darkness, from Path of Building", "https://poe2db.tw/us/Darkness"]
+confidence = "looked up"
+
+[Parried]
+max = 1
+seconds = 2
+source = "the game's text on the Parried Debuff, from Path of Building"
 confidence = "looked up"

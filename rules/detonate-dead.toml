@@ -1,0 +1,15 @@
+skill = "Detonate Dead"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Detonate Dead'"
+confidence = "looked up"
+
+[needs]
+"Corpse" = 1
+
+[[spends]]
+counter = "Corpse"
+amount = 1
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

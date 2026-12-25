@@ -1,0 +1,23 @@
+skill = "Engage"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Engage'"
+confidence = "looked up"
+note = "The Parried Debuff itself isn't counted as more damage"
+
+[[spends]]
+counter = "Parried"
+amount = 1
+
+[[gives]]
+counter = "Frenzy Charge"
+when = "use"
+per = "Parried"
+amount = "consume_parry_debuff_on_hit_to_gain_X_frenzy_charges"
+
+[[extra]]
+when = "use"
+part = "Explosion"
+if = "Parried"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "one"

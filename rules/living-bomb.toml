@@ -1,0 +1,14 @@
+skill = "Living Bomb"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Living Bomb'"
+confidence = "worked out by hand"
+note = "How long the seed takes to explode depends on your damage. One second is a guess. Infusion remnants count as picked up at once"
+
+[[gives]]
+counter = "Fire Infusion"
+when = "use"
+after = 1
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

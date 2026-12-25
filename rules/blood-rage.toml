@@ -1,0 +1,16 @@
+skill = "Blood Rage"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Blood Rage'"
+confidence = "looked up"
+
+[needs]
+"Rage" = 1
+
+[[spends]]
+counter = "Rage"
+amount = "all"
+
+[[gives]]
+counter = "Frenzy Charge"
+when = "use"
+per = "Rage"
+amount = "blood_rage_surpassing_chance_%_to_gain_frenzy_charge_per_rage_consumed / 100"

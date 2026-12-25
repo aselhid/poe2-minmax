@@ -1,0 +1,15 @@
+skill = "Concussive Trap"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Concussive Trap'"
+confidence = "looked up"
+note = "The projectiles of Ignited enemies aren't counted"
+
+[[extra]]
+when = "use"
+part = "Shockwave"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Icy Blast"
+if = "frozen"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }

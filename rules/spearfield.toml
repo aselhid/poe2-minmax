@@ -1,0 +1,12 @@
+skill = "Spearfield"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Spearfield'"
+confidence = "worked out by hand"
+note = "Counts one spear per enemy and use. More spears hit an enemy that walks through the field, so the real damage is higher"
+
+[[part]]
+name = "Explosion"
+
+[area]
+shape = "circle"
+at = "front"
+radius = "active_skill_base_area_of_effect_radius"

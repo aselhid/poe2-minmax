@@ -1,0 +1,13 @@
+skill = "Poisonburst Arrow"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Poisonburst Arrow'"
+confidence = "looked up"
+
+[[extra]]
+when = "use"
+part = "Poison Burst"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

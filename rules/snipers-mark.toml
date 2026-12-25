@@ -1,0 +1,8 @@
+skill = "Sniper's Mark"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Sniper's Mark'"
+confidence = "worked out by hand"
+note = "Assumes that a Critical Hit follows at once. Its extra damage isn't counted, nor the extra charges from rarer monsters"
+
+[[gives]]
+counter = "Frenzy Charge"
+when = "use"

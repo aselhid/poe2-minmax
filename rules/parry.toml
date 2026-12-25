@@ -1,0 +1,8 @@
+skill = "Parry"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Parry'"
+confidence = "worked out by hand"
+note = "Assumes that an enemy attacks you whenever you use it. The Parried Debuff itself isn't counted as more damage"
+
+[[gives]]
+counter = "Parried"
+when = "use"

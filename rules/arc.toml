@@ -1,0 +1,13 @@
+skill = "Arc"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Arc'"
+confidence = "looked up"
+
+[[spends]]
+counter = "Lightning Infusion"
+amount = 1
+pob = { arcLightningInfused = true }
+
+[area]
+shape = "fan"
+count = 1
+chain = "ChainMax"

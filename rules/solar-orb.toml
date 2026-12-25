@@ -1,0 +1,8 @@
+skill = "Solar Orb"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Solar Orb'"
+confidence = "looked up"
+
+[lasts]
+seconds = "Duration"
+limit = "solar_orb_base_maximum_number_of_orbs"
+rate = "1000 / solar_orb_base_pulse_frequency_ms"

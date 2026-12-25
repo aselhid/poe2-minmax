@@ -1,0 +1,22 @@
+skill = "Siphon Elements"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Siphon Elements'"
+confidence = "looked up"
+note = "Infusion remnants count as picked up at once"
+
+[[gives]]
+counter = "Cold Infusion"
+when = "freeze"
+from = "any"
+chance = "infusion_remnants_%_chance_to_spawn_cold_infusion_on_freezing_an_enemy / 100"
+
+[[gives]]
+counter = "Fire Infusion"
+when = "ignite"
+from = "any"
+chance = "infusion_remnants_%_chance_to_spawn_fire_infusion_on_igniting_an_enemy / 100"
+
+[[gives]]
+counter = "Lightning Infusion"
+when = "shock"
+from = "any"
+chance = "infusion_remnants_%_chance_to_spawn_lightning_infusion_on_shocking_an_enemy / 100"

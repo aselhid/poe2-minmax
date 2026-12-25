@@ -1,0 +1,14 @@
+skill = "Tempest Flurry"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Tempest Flurry'"
+confidence = "looked up"
+note = "Assumes that you keep attacking. The third use counts as one hit, because it isn't clear whether Path of Building counts its three strikes"
+
+[[combo]]
+part = "Normal Strikes"
+uses = 2
+
+[[combo]]
+part = "Third Strike"
+
+[[combo]]
+part = "Fourth Strike"

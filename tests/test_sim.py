@@ -107,6 +107,34 @@ class Fights(unittest.TestCase):
         r = {"Fire": dict(skill="Fire", confidence="looked up", trigger={"when": "hit", "from": "melee", "every": 1})}
         f = fight(["Claw"], 10, rules=r, boss=False).run(); self.assertAlmostEqual(f.damage, 20 * 100 + 10 * 200); self.assertEqual(f.mana, 500)
 
+    def test_extra_parts_of_a_use(self):
+        """The shockwave (1000) comes along with every use that spends a charge, twice, and never on a lone boss when it needs a pack."""
+        r = lambda c: {"Wing Blast": dict(skill="Wing Blast", confidence="looked up", spends=[dict(counter="Power Charge")], extra=[{"when": "use", "part": "Shockwave", "hits": 2, "if": c}])}
+        f = fight(["Wing Blast"], rules=r("Power Charge"), start={"Power Charge": 1}, boss=False); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200 + 2000); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200 + 2000 + 200)
+        f = fight(["Wing Blast"], rules=r("pack")); f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 200)
+
+    def test_hits_for_every_charge_spent(self):
+        r = {"Fire": dict(skill="Fire", confidence="looked up", spends=[dict(counter="Power Charge", amount="all")], hits="3 * spent", time="spent / 10")}
+        f = fight(["Fire"], rules=r, start={"Power Charge": 2}, boss=False); f.use("Fire"); self.assertAlmostEqual(f.damage, 6 * 200); self.assertAlmostEqual(f.t, .2)
+
+    def test_something_that_answers_your_hits(self):
+        """A bell for 6 seconds: each hit of another skill sets it off (30 damage), at most every second and 3 times."""
+        r = {"Totem": dict(skill="Totem", confidence="looked up", time=0, lasts={"seconds": 6, "on": "hit", "from": "melee", "every": 1, "times": 3})}
+        f = fight(["Claw"], rules=r, boss=False); f.k.only.append("Totem"); f.use("Totem"); [f.use("Claw") for _ in range(4)]; self.assertAlmostEqual(f.damage, 4 * 100 + 2 * 30); [f.use("Claw") for _ in range(6)]; self.assertAlmostEqual(f.damage, 10 * 100 + 3 * 30)
+
+    def test_a_buff_for_the_next_attacks(self):
+        r = lambda **k: {"Savage Fury": dict(skill="Savage Fury", confidence="looked up", time=0, buff={"name": "Cry", "seconds": 8, "uses": "power / 10", "from": "melee", "lines": ["double"], **k})}
+        f = fight(["Claw"], rules=r(), boss=False, power=20); f.use("Savage Fury"); [f.use("Claw") for _ in range(3)]; self.assertAlmostEqual(f.damage, 200 + 200 + 100)
+        f = fight(["Claw"], rules=r(**{"if": "frozen"}), power=20); f.use("Savage Fury"); self.assertEqual(f.mods, {}); f.ill["freeze"] = 4; f.use("Savage Fury"); self.assertEqual(list(f.mods), ["Cry"])
+
+    def test_gains_that_come_later_or_seldom(self):
+        r = {"Claw": dict(skill="Claw", confidence="looked up", gives=[dict(counter="Cold Infusion", after=4), {"counter": "Frenzy Charge", "when": "hit", "every": 6}])}
+        f = fight(["Claw"], rules=r, pool={"FrenzyChargesMax": 3, "FrenzyChargesDuration": 15}, boss=False); f.use("Claw"); f.advance(3); self.assertEqual((f.n["Cold Infusion"], f.n["Frenzy Charge"]), (0, 1)); f.use("Claw"); self.assertEqual(f.n["Frenzy Charge"], 1); f.advance(1); self.assertEqual(f.n["Cold Infusion"], 1); f.advance(3); f.use("Claw"); self.assertEqual(f.n["Frenzy Charge"], 2)
+
+    def test_glory_from_rage_that_doesnt_fit(self):
+        r = {"Fire": dict(skill="Fire", confidence="looked up", counter={"Glory": dict(max=50)}, needs={"Glory": 50}, gives=[{"counter": "Glory", "when": "excess", "per": "Rage", "from": "any"}])}
+        f = fight(["Fire", "Claw"], rules=r, lines=["Gain 3 Rage on Melee Hit"], start=dict(Rage=29), boss=False); f.gained["Rage"] = 0; f.use("Claw"); self.assertEqual((f.n["Rage"], f.n["Glory"]), (30, 2)); f.use("Claw"); self.assertEqual(f.n["Glory"], 5)
+
     def test_steps(self):
         self.assertEqual(sim.step("Rend if Power Charge and no Rend"), ("Rend", "once", 1, ["Power Charge", "no Rend"])); self.assertEqual(sim.step("Oil Barrage until 1 left")[:3], ("Oil Barrage", "left", 1)); self.assertEqual(sim.step("Claw until 5 Combo")[:3], ("Claw", "until", "5 Combo"))
         self.assertEqual(sim.step("Rolling Magma 3 times")[:3], ("Rolling Magma", "times", 3)); self.assertEqual(sim.step("Shred 1.5 s")[:3], ("Shred", "seconds", 1.5))

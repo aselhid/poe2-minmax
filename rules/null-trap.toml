@@ -1,0 +1,19 @@
+skill = "Null Trap"
+source = ["the gem text and numbers of the game, printed by ./minmax rules", "https://poe2db.tw/us/Darkness"]
+confidence = "looked up"
+note = "The Darkness remnant counts as picked up at once"
+
+[[extra]]
+when = "use"
+part = "Null Trap"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Grasp of Darkness"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[gives]]
+counter = "Darkness"
+when = "use"
+amount = 3

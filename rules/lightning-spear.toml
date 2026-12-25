@@ -1,0 +1,26 @@
+skill = "Lightning Spear"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Lightning Spear'"
+confidence = "looked up"
+note = "The bolts go to other enemies, so a lone boss isn't hit by them. Counts one bolt per enemy and burst"
+
+[[spends]]
+counter = "Frenzy Charge"
+amount = 1
+
+[[extra]]
+when = "use"
+part = "Lightning Bolts"
+if = "pack"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Lightning Bolts"
+hits = "lightning_spear_additional_number_to_split_when_charged * spent"
+if = "pack"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

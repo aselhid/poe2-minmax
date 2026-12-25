@@ -1,0 +1,14 @@
+skill = "Frost Bomb"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Frost Bomb'"
+confidence = "looked up"
+note = "The Elemental Exposure of its pulses isn't counted. Infusion remnants count as picked up at once"
+
+[lasts]
+seconds = "base_skill_detonation_time / 1000"
+limit = "base_maximum_number_of_frost_bombs"
+rate = "1000 / base_skill_detonation_time"
+
+[[gives]]
+counter = "Cold Infusion"
+when = "use"
+after = "base_skill_detonation_time / 1000"

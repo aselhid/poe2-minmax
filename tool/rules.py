@@ -4,22 +4,22 @@ import re, tomllib
 import minmax as M, paths
 
 CONFIDENCE = ("checked in game", "looked up", "worked out by hand")   # best first
-WHEN = ("use", "hit", "crit", "stun", "kill", "ignite", "shock", "freeze", "spend", "end")
+WHEN = ("use", "hit", "crit", "stun", "kill", "ignite", "shock", "freeze", "spend", "end", "excess")
 FROM = ("own", "attacks", "melee", "spells", "other melee", "other attacks", "any")
 SHAPES = ("one", "circle", "cone", "line", "fan", "bounce")
 num, text, flag, many = (int, float, str), (str,), (bool,), (list,)
 COUNTER = dict(max=num, seconds=num, start=num, every=num, pause=num, loss=num, regen=num, pob=(dict,), blocked_by=text, held_only=many, about=text, source=(str, list), confidence=text)
-GIVE = {"counter": text, "amount": num, "after": num, "when": text, "from": (str, list), "per": text, "chance": num, "if": text}
+GIVE = {"counter": text, "amount": num, "after": num, "every": num, "when": text, "from": (str, list), "per": text, "chance": num, "if": text}
 SPEND = {"counter": text, "amount": num, "if": text, "part": text, "lines": many, "pob": (dict,)}
 AREA = dict(shape=text, at=text, radius=num, grows=flag, angle=num, length=num, width=num, count=num, first=num, jump=num, times=num, overlap=flag, pierce=num, chain=num)
 SCHEMA = dict(skill=text, source=(str, list), confidence=text, note=text, needs=(dict,), counter=(dict, COUNTER), spends=(list, SPEND), gives=(list, GIVE),
     part=(list, {"name": text, "if": text, "area": num}), combo=(list, dict(part=text, uses=(int,), hits=num, repeat_with=text)), extra=(list, {"when": text, "part": text, "hits": num, "if": text, "chance": num, "area": (dict, AREA)}), stuns_primed=flag, time=num, reach=num, hits=num,
-    buff=(dict, {"name": text, "seconds": num, "per": text, "lines": many, "pob": (dict,), "if_spent": text, "longer": flag, "life_loss": num, "always": flag, "uses": num, "from": (str, list)}),
-    channel=(dict, dict(spends=text, every=num, part=text)), lasts=(dict, dict(seconds=num, limit=num, rate=num, damage=text, hit_too=flag)),
+    buff=(dict, {"name": text, "seconds": num, "per": text, "lines": many, "pob": (dict,), "if_spent": text, "longer": flag, "life_loss": num, "always": flag, "uses": num, "from": (str, list), "if": text}),
+    channel=(dict, dict(spends=text, every=num, part=text)), lasts=(dict, dict(seconds=num, limit=num, rate=num, damage=text, hit_too=flag, part=text, on=text, every=num, times=num, **{"from": (str, list)})),
     trigger=(dict, {"when": text, "from": (str, list), "chance": num, "every": num, "full": text}),
     area=(dict, AREA))
 LINE = {"text": text, "stat": text, "gives": (dict, GIVE), "more": (dict, dict(counter=text, chance=num)), "source": (str, list), "confidence": text}
-FIGHT = dict(primed=num, stun_harder=num, stun_recovery=num, flask_below=num, waves=(dict,), source=(str, list), confidence=text)
+FIGHT = dict(primed=num, freeze=num, shock=num, stun_harder=num, stun_recovery=num, flask_below=num, waves=(dict,), source=(str, list), confidence=text)
 
 
 def slug(name): return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
@@ -132,7 +132,7 @@ def cmd_rules(a, t, pr):
             if not F[n].get("sets"): bad.append(f"{R.files[n].name}: PoB knows no skill called '{n}'"); continue
             known = out | {k for s in F[n]["sets"] for k in s["stats"]}
             bad += [f"{R.files[n].name}: PoB knows no '{w}' for this skill" for x in formulas(r) for w in words(x) if w not in known]
-            labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{R.files[n].name}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get("channel", {}).get("part")] if p and p not in labels]
+            labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{R.files[n].name}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get("channel", {}).get("part"), r.get("lasts", {}).get("part")] if p and p not in labels]
             lines += [(R.files[n].name, re.sub(r"\{[^}]+\}", "10", l)) for b in [r.get("buff", {}), *r.get("spends", [])] for l in b.get("lines", [])]
         stats = set(t.ask(None, "stat_names")); bad += [f"_lines.toml: no skill in PoB has the stat '{l['stat']}'" for l in R.lines if l.get("stat") and l["stat"] not in stats]
         if lines: bad += [f"{f}: PoB can't read '{l}'" for (f, l), ok in zip(lines, t.ask(None, "lines", lines=[l for _, l in lines])) if not ok.get("mod")]

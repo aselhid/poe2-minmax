@@ -1,0 +1,13 @@
+skill = "Glacial Cascade"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Glacial Cascade'"
+confidence = "looked up"
+note = "Counts one burst of the wave and the final spike per enemy"
+
+[[extra]]
+when = "use"
+part = "Final Burst"
+
+[area]
+shape = "line"
+length = "cascade_attack_base_total_distance"
+width = 12

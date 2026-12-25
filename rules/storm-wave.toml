@@ -1,0 +1,8 @@
+skill = "Storm Wave"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Storm Wave'"
+confidence = "looked up"
+
+[area]
+shape = "line"
+length = "AreaOfEffectRadius"
+width = "active_skill_base_secondary_area_of_effect_radius * 2"

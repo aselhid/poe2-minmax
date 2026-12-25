@@ -1,0 +1,24 @@
+skill = "Fireball"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Fireball'"
+confidence = "looked up"
+note = "Counts one of the smaller firebolts per enemy"
+
+[[spends]]
+counter = "Fire Infusion"
+amount = 1
+
+[[extra]]
+when = "use"
+part = "Explosion"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Firebolts"
+if = "Fire Infusion"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

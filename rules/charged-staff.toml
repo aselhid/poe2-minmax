@@ -1,0 +1,22 @@
+skill = "Charged Staff"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Charged Staff'"
+confidence = "looked up"
+note = "The added lightning damage counts only as far as Path of Building applies the buff"
+
+[needs]
+"Power Charge" = 1
+
+[[spends]]
+counter = "Power Charge"
+amount = "all"
+
+[lasts]
+seconds = "charged_staff_buff_duration_per_stack_ms * spent / 1000"
+part = "Shockwave"
+on = "hit"
+from = "melee"
+
+[area]
+shape = "cone"
+length = "AreaOfEffectRadius"
+angle = "charged_staff_cone_angle"

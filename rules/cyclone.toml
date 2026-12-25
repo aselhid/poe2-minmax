@@ -1,0 +1,9 @@
+skill = "Cyclone"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Cyclone'"
+confidence = "looked up"
+note = "The blood waves and sand disks of the two stances aren't counted. The radius is a guess"
+
+[area]
+shape = "circle"
+at = "you"
+radius = 20

@@ -1,0 +1,14 @@
+skill = "Cluster Trap"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Cluster Trap'"
+confidence = "looked up"
+note = "Counts one bomb per enemy"
+
+[[extra]]
+when = "use"
+part = "Trap"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Projectiles"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }

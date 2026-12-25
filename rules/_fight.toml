@@ -2,6 +2,8 @@
 primed = 70            # % of the stun bar at which an enemy is Primed for Stun. This is for unique bosses, others are primed earlier
 stun_harder = 5        # right after a stun the threshold is this many times higher on top ...
 stun_recovery = 16.5   # ... and falls back to normal over this many seconds, counted from the start of the stun
+freeze = 4             # seconds an enemy stays Frozen
+shock = 8              # seconds an enemy stays Shocked
 flask_below = 0.35     # the mana flask is drunk below this part of maximum Mana
 source = ["https://poe2db.tw/us/Heavy_Stun", "PoB's game constants for the higher threshold", "flask_below is a choice"]
 confidence = "looked up"

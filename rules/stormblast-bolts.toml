@@ -1,0 +1,7 @@
+skill = "Stormblast Bolts"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Stormblast Bolts'"
+confidence = "looked up"
+note = "The bolts only explode when a Detonator Skill or a lightning beam hits them, which isn't counted"
+
+[[part]]
+name = "Impact"

@@ -1,0 +1,20 @@
+skill = "Falling Thunder"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Falling Thunder'"
+confidence = "looked up"
+note = "Counts one lightning projectile per enemy"
+
+[[spends]]
+counter = "Power Charge"
+amount = "all"
+pob = { usePowerCharges = true, overridePowerCharges = "spent" }
+
+[[extra]]
+when = "use"
+part = "Projectile"
+if = "Power Charge"
+area = { shape = "fan", count = "ProjectileCount", angle = 10, pierce = 99 }
+
+[area]
+shape = "cone"
+length = "AreaOfEffectRadius"
+angle = 90

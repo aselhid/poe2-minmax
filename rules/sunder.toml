@@ -1,0 +1,15 @@
+skill = "Sunder"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Sunder'"
+confidence = "looked up"
+note = "The length of the wave is a guess. The shockwaves hit other enemies, so a lone boss isn't hit by them"
+
+[[extra]]
+when = "use"
+part = "Shockwave"
+if = "pack"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "line"
+length = 60
+width = "active_skill_base_area_of_effect_radius * 2"

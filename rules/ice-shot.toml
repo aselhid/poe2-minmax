@@ -1,0 +1,14 @@
+skill = "Ice Shot"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Ice Shot'"
+confidence = "looked up"
+note = "Counts one shard per enemy. The width of the spray is worked out from its numbers"
+
+[[extra]]
+when = "use"
+part = "Shards"
+area = { shape = "fan", count = "ProjectileCount", angle = "total_projectile_spread_angle_override / base_number_of_projectiles" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

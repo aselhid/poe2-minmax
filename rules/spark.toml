@@ -1,0 +1,14 @@
+skill = "Spark"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Spark'"
+confidence = "looked up"
+note = "Counts one spark per enemy and use. In a tight space several sparks can hit the same enemy"
+
+[[spends]]
+counter = "Cold Infusion"
+amount = 1
+part = "Cold-Infused"
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 20

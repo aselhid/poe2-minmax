@@ -1,0 +1,9 @@
+skill = "Shattering Palm"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Shattering Palm'"
+confidence = "worked out by hand"
+note = "Counts the icy explosion once per use, right away"
+
+[[extra]]
+when = "use"
+part = "Explosion"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }

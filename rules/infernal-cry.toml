@@ -1,0 +1,11 @@
+skill = "Infernal Cry"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Infernal Cry'"
+confidence = "looked up"
+note = "The explosions of enemies that die aren't counted, nor the Endurance Charge that skips the cooldown"
+
+[buff]
+name = "Infernal Cry"
+seconds = "base_skill_effect_duration / 1000"
+uses = "power / warcry_empowers_per_X_monster_power"
+lines = ["Gain {infernal_cry_exerted_attack_all_damage_%_to_gain_as_fire_%}% of Damage as Extra Fire Damage"]
+from = "melee"

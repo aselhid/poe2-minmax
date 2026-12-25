@@ -1,0 +1,16 @@
+skill = "Volcano"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Volcano'"
+confidence = "worked out by hand"
+note = "Counts one projectile of each spray per enemy, and no Slams on it"
+
+[lasts]
+seconds = "base_skill_effect_duration / 1000"
+limit = "volcano_base_number_of_geysers_allowed"
+part = "Projectiles"
+rate = "1000 / volcano_fires_projectiles_every_x_ms"
+hit_too = true
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

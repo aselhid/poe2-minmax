@@ -1,0 +1,10 @@
+skill = "Cross Slash"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Cross Slash'"
+confidence = "looked up"
+note = "Assumes that both gouges hit. The shockwave needs a Marked enemy and isn't counted"
+hits = 2
+
+[area]
+shape = "cone"
+length = "AreaOfEffectRadius"
+angle = "wolf_cross_slash_angle"

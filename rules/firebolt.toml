@@ -1,0 +1,13 @@
+skill = "Firebolt"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Firebolt'"
+confidence = "looked up"
+
+[[extra]]
+when = "use"
+part = "Explosion"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

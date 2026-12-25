@@ -1,0 +1,4 @@
+skill = "Volcanic Fissure"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Volcanic Fissure'"
+confidence = "looked up"
+note = "Counts the fissure once. The Aftershocks that other Slams set off on it aren't counted"

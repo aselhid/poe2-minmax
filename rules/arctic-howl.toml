@@ -1,0 +1,17 @@
+skill = "Arctic Howl"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Arctic Howl'"
+confidence = "looked up"
+note = "The buff needs a Frozen enemy"
+
+[buff]
+name = "Arctic Howl"
+seconds = "base_skill_effect_duration / 1000"
+uses = "power / warcry_empowers_per_X_monster_power"
+lines = ["Adds {wolf_warcry_empowered_attack_cold_damage_min_per_5_power_up_to_cap * power / 5} to {wolf_warcry_empowered_attack_cold_damage_max_per_5_power_up_to_cap * power / 5} Cold Damage to Attacks"]
+from = "attacks"
+if = "frozen"
+
+[area]
+shape = "circle"
+at = "you"
+radius = "AreaOfEffectRadius"

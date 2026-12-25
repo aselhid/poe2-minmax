@@ -1,0 +1,10 @@
+skill = "Seismic Cry"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Seismic Cry'"
+confidence = "looked up"
+note = "The additional Aftershock of the next Slams isn't counted"
+stuns_primed = true
+
+[area]
+shape = "circle"
+at = "you"
+radius = "AreaOfEffectRadius"

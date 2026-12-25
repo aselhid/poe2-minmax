@@ -1,0 +1,9 @@
+skill = "Shield Wall"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Shield Wall'"
+confidence = "worked out by hand"
+note = "Counts one segment per enemy, broken right away. A Slam, Warcry or Shield Charge has to break it"
+
+[area]
+shape = "cone"
+length = 40
+angle = 90

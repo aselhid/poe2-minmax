@@ -155,7 +155,8 @@ local function everything(o, count)
 	return (o.CombinedDPS or 0) + (m and (m.CombinedDPS or m.TotalDPS or 0) or 0) * math.max(count or 1, 1)
 end
 
--- For some skills PoB adds up damage per hit instead of per second. Turned into per second here, so skills can be compared
+-- For some skills PoB adds up damage per hit instead of per second. Turned into per second here, so skills can be compared.
+-- Speed becomes the number of uses per second, also for skills that wind up first
 local WRAPPED
 local function perSecond()
 	local calcs = build.calcsTab.calcs
@@ -165,6 +166,7 @@ local function perSecond()
 	calcs.offence = function(env, actor, skill)
 		offence(env, actor, skill)
 		local o = actor.output
+		if skill.skillData.hitTimeMultiplier and o.HitSpeed and (o.Speed or 0) > 0 then o.Speed = o.HitSpeed end -- a wind-up: one use is one release
 		if skill.skillData.showAverage and o.CombinedDPS then o.CombinedDPS = o.CombinedDPS * (o.Speed or 0) + (o.TotalDotDPS or 0) end
 	end
 end

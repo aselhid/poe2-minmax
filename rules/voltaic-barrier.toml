@@ -1,0 +1,9 @@
+skill = "Voltaic Barrier"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Voltaic Barrier'"
+confidence = "looked up"
+note = "The beams of projectiles that fly through it aren't counted"
+
+[lasts]
+seconds = "Duration"
+limit = "voltaic_barrier_active_actions_limit"
+rate = "1000 / voltaic_barrier_damage_interval_ms"

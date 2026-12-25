@@ -1,0 +1,5 @@
+skill = "Staggering Palm"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Staggering Palm'"
+confidence = "looked up"
+note = "The projectiles of its buff aren't counted"
+stuns_primed = true

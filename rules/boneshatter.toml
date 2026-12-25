@@ -1,0 +1,17 @@
+skill = "Boneshatter"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Boneshatter'"
+confidence = "looked up"
+stuns_primed = true
+
+[[extra]]
+when = "stun"
+part = "Shockwave"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }
+
+[[gives]]
+counter = "Endurance Charge"
+when = "stun"
+amount = "skill_grant_X_endurance_charges_against_unique_monsters"
+
+[area]
+shape = "one"

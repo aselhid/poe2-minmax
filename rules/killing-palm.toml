@@ -1,0 +1,12 @@
+skill = "Killing Palm"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Killing Palm'"
+confidence = "looked up"
+note = "Killing enemies that are low on life at once isn't simulated"
+
+[[gives]]
+counter = "Power Charge"
+when = "kill"
+amount = "skill_grant_X_power_charges_against_normal_and_magic_monsters"
+
+[area]
+shape = "one"

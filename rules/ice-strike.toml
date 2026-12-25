@@ -1,0 +1,11 @@
+skill = "Ice Strike"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Ice Strike'"
+confidence = "looked up"
+note = "Every third strike is the strong one, as long as you keep attacking"
+
+[[combo]]
+part = "Normal Strikes"
+uses = 2
+
+[[combo]]
+part = "Third Strike"

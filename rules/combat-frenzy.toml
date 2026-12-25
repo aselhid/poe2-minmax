@@ -1,0 +1,10 @@
+skill = "Combat Frenzy"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Combat Frenzy'"
+confidence = "looked up"
+note = "Electrocuting and Pinning enemies isn't simulated, only Freeze"
+
+[[gives]]
+counter = "Frenzy Charge"
+when = "freeze"
+from = "any"
+every = "skill_combat_frenzy_x_ms_cooldown / 1000"

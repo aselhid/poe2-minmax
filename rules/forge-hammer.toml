@@ -1,0 +1,9 @@
+skill = "Forge Hammer"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Forge Hammer'"
+confidence = "looked up"
+note = "The fissures need a Warcry near the hammer and aren't counted, nor is the recall that resets the cooldown"
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

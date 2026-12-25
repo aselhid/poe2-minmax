@@ -1,0 +1,4 @@
+skill = "Charged Slash"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Charged Slash'"
+confidence = "looked up"
+note = "Counts the plain slash. From Ready Stance it is a spin with projectiles: choose that part in your goals"

@@ -1,0 +1,16 @@
+skill = "Eviscerate"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Eviscerate'"
+confidence = "worked out by hand"
+note = "Counts the strikes that your Frenzy Charges pay for, all on the same enemy if it is alone. Extra strikes from kills aren't counted"
+time = "eviscerate_number_of_flickers_per_frenzy_charges_consumed * spent / Speed / 5.8"
+hits = "eviscerate_number_of_flickers_per_frenzy_charges_consumed * spent"
+
+[needs]
+"Frenzy Charge" = 1
+
+[[spends]]
+counter = "Frenzy Charge"
+amount = "all"
+
+[area]
+shape = "one"

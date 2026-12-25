@@ -1,0 +1,20 @@
+skill = "Profane Ritual"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Profane Ritual'"
+confidence = "looked up"
+
+[needs]
+"Corpse" = 1
+
+[[spends]]
+counter = "Corpse"
+amount = 1
+
+[[gives]]
+counter = "Power Charge"
+when = "use"
+after = "Duration"
+
+[lasts]
+seconds = "Duration"
+limit = "ritual_of_power_maximum_number_of_rituals"
+damage = "TotalDot"

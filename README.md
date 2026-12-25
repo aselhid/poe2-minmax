@@ -29,6 +29,7 @@ The agent does the rest, including a 70 MB download the first time. It works on 
 - What should I upgrade next?
 - Plan a respec.
 - Which uniques would help me?
+- Do I run out of mana in a long fight, and how fast do I clear a pack?
 
 ## Trade
 
@@ -37,6 +38,8 @@ The tool never touches the trade site or the game. For things to buy, your agent
 ## How far to trust it
 
 The numbers are Path of Building's, with the assumptions in `my/NAME/profile.toml`: which skill counts, the enemy's level, and which buffs and charges you keep up. What Path of Building doesn't know, this doesn't know either. The tool lists the stats it can't read, and your agent should tell you.
+
+Path of Building doesn't play a fight either. The simulator does, with small files in [rules/](rules/README.md) that say what a skill spends, builds up and sets off. There are files for the main skills of popular builds of every class. Each one says where it comes from and what it leaves out. For a skill without a file only the plain numbers count, and the result says so. Your agent can write the missing one.
 
 Your builds and settings stay in `my/` on your computer, and git ignores that folder. Your agent does see them.
 
@@ -53,7 +56,7 @@ On Windows, type `minmax` in place of `./minmax`.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) explains how the tool is used and tested.
+Bug reports and pull requests are welcome, rules for more skills most of all. [AGENTS.md](AGENTS.md) explains how the tool is used and tested.
 
 ## Licence
 

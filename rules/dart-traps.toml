@@ -1,0 +1,14 @@
+skill = "Dart Traps"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Dart Traps'"
+confidence = "looked up"
+note = "Counts one dart per enemy, and only traps set it off, not other Hazards"
+
+[trigger]
+when = "use"
+from = ["Freezing Trap", "Null Trap", "Cluster Trap", "Shrapnel Trap", "Concussive Trap", "Electrocution Trap"]
+every = "Cooldown"
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 90

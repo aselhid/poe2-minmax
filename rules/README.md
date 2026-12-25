@@ -43,7 +43,7 @@ grows = true
 
 A value is a number or a formula: names from `./minmax rules "Skill Name"` or Path of Building results such as `Duration`, `Cooldown` and `ProjectileCount`, with `+ - * /` and spaces around them, read from left to right. `"base_skill_effect_duration / 1000"` turns milliseconds into seconds. Use the names where you can, so the rule stays right at every gem level. `lines` are texts that Path of Building can read, with formulas in `{ }`.
 
-Conditions (`if`): `Power Charge` (at least one), `5 Combo`, `full Rage`, `no Power Charge`, a buff (`Rend`, `no Rend`), `ready`, `stunned`, `not stunned`, `primed`.
+Conditions (`if`): `Power Charge` (at least one), `5 Combo`, `full Rage`, `no Power Charge`, a buff (`Rend`, `no Rend`), `ready`, `stunned`, `not stunned`, `primed`, `frozen`, `shocked`, `ignited`, `pack` (more than one enemy).
 
 ## Fields
 
@@ -51,17 +51,17 @@ Conditions (`if`): `Power Charge` (at least one), `5 Combo`, `full Rage`, `no Po
 |---|---|
 | `needs` | `{ "Power Charge" = 1 }`: can't be used without |
 | `[[spends]]` | `counter`, `amount` (a value or `"all"`), `if`. When it was paid, this use can have another `part`, extra `lines`, or `pob` settings (`"spent"` stands for the amount) |
-| `[[gives]]` | `counter`, `amount`, `chance` (0 to 1), `if`, and `when`: use, hit, crit, stun, kill, ignite, shock, freeze, spend, end. `per` multiplies by something that was just spent, or by `power`, the Monster Power of the enemy. `from` says whose event counts: own, attacks, melee, spells, other melee, other attacks, any, or a list of skills |
+| `[[gives]]` | `counter`, `amount`, `chance` (0 to 1), `if`, and `when`: use, hit, crit, stun, kill, ignite, shock, freeze, spend, end (a buff ran out), excess (a counter gained more than fits). `after` = seconds until it arrives, `every` = at most once per so many seconds. `per` multiplies by something that was just spent, or by `power`, the Monster Power of the enemy. `from` says whose event counts: own, attacks, melee, spells, other melee, other attacks, any, or a list of skills |
 | `[counter.NAME]` | a counter only this skill has: `max`, `seconds`, `start`, `every`, `pause`, `loss`, `regen`, `blocked_by`. Those that skills share are in `_counters.toml` |
 | `[[part]]` | which part of the skill is used: the first whose `if` holds. `area` is how many times larger its area is |
 | `[[combo]]` | parts in a fixed order: `part`, `uses`, `hits` |
-| `[buff]` | `name`, `seconds`, `lines`, `pob`. `per` = seconds for each of a spent counter, `if_spent` = only when that was paid, `longer` = PoB leaves the duration support out, `life_loss` = % of life per second, `always` = never runs out |
+| `[buff]` | `name`, `seconds`, `lines`, `pob`. `per` = seconds for each of a spent counter, `if_spent` = only when that was paid, `longer` = PoB leaves the duration support out, `life_loss` = % of life per second, `always` = never runs out, `uses` = gone after so many uses of skills in `from`, `if` = only starts when this holds |
 | `[channel]` | `spends` one of a counter `every` so many seconds, and deals the damage of `part` meanwhile |
-| `[lasts]` | keeps working after the use, such as a totem or burning ground: `seconds`, `limit` at the same time, `damage` (`TotalDPS`, `TotalDot` or `minion`), or `rate` = hits per second. `hit_too` = the use itself also hits |
+| `[lasts]` | keeps working after the use, such as a totem or burning ground: `seconds`, `limit` at the same time, `damage` (`TotalDPS`, `TotalDot` or `minion`), or `rate` = hits per second. `hit_too` = the use itself also hits, `part` = which part. With `on = "hit"` it answers hits of the skills in `from` instead, at most once per `every` seconds and `times` in all |
 | `[trigger]` | goes off by itself and free, `when` something happens (`from`, `chance`, `every` so many seconds), or when a counter is `full` |
-| `[[extra]]` | another part that hits `when = "stun"` |
+| `[[extra]]` | another part that hits along with a use (`when = "use"`) or on a Heavy Stun (`"stun"`): `part`, `hits`, `if`, `chance`, and its own `area` |
 | `stuns_primed` | stuns an enemy that is Primed for Stun |
-| `time`, `hits`, `reach` | seconds a use takes, hits per use on one enemy, and how close an enemy has to be, when PoB gets them wrong |
+| `time`, `hits`, `reach` | seconds a use takes, hits per use on one enemy (`spent` is what was just paid), and how close an enemy has to be, when PoB gets them wrong |
 | `[area]` | `shape` is one, circle (`at` crowd, front or you), cone, line, fan (projectiles) or bounce. Then `radius`, `angle`, `length`, `width`, `count`, `pierce`, `chain`, `first`, `jump`, `times`, `overlap`, `grows`. 10 is one metre |
 
 `_lines.toml` has lines on items and passives, and stats of support gems, that give a counter. `_fight.toml` has how enemies behave.

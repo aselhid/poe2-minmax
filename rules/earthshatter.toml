@@ -1,0 +1,9 @@
+skill = "Earthshatter"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Earthshatter'"
+confidence = "looked up"
+note = "The pillars only explode when a Warcry breaks them, which isn't counted"
+
+[area]
+shape = "line"
+length = 60
+width = "active_skill_base_area_of_effect_radius * 2"

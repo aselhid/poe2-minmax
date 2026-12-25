@@ -1,0 +1,12 @@
+skill = "Explosive Shot"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Explosive Shot'"
+confidence = "looked up"
+note = "Grenades that its explosion sets off aren't counted"
+
+[[extra]]
+when = "use"
+part = "Explosion"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "one"

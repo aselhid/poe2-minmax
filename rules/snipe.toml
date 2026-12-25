@@ -1,0 +1,18 @@
+skill = "Snipe"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Snipe'"
+confidence = "looked up"
+note = "Assumes that you release it with Perfect Timing every time"
+
+[[extra]]
+when = "use"
+part = "Icy Blast"
+if = "frozen"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Explosion"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[area]
+shape = "one"

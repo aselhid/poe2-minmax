@@ -1,0 +1,13 @@
+skill = "Galvanic Rounds"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Galvanic Rounds'"
+confidence = "looked up"
+note = "The beams go to other enemies, so a lone boss isn't hit by them"
+
+[[extra]]
+when = "use"
+part = "Beam"
+if = "pack"
+area = { shape = "fan", count = 1, chain = "ChainMax" }
+
+[area]
+shape = "one"

@@ -1,0 +1,15 @@
+skill = "Lightning Arrow"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Lightning Arrow'"
+confidence = "looked up"
+note = "The beams go to other enemies, so a lone boss isn't hit by them"
+
+[[extra]]
+when = "use"
+part = "Beam"
+if = "pack"
+area = { shape = "fan", count = "lightning_arrow_maximum_number_of_extra_targets", angle = 30, chain = "ChainMax" }
+
+[area]
+shape = "fan"
+count = "ProjectileCount"
+angle = 8

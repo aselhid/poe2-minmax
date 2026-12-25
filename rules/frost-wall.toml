@@ -1,0 +1,14 @@
+skill = "Frost Wall"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Frost Wall'"
+confidence = "worked out by hand"
+note = "Counts one explosion per wall, right away. The crystals only explode when something breaks them"
+
+[[spends]]
+counter = "Lightning Infusion"
+amount = 1
+part = "Lightning-Infused"
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

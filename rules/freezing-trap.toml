@@ -1,0 +1,15 @@
+skill = "Freezing Trap"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Freezing Trap'"
+confidence = "looked up"
+note = "The Ice Fragments need an Impale and aren't counted"
+
+[[extra]]
+when = "use"
+part = "Primary Explosion"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }
+
+[[extra]]
+when = "use"
+part = "Small Explosions"
+hits = "freezing_trap_number_of_secondary_explosions"
+area = { shape = "circle", at = "crowd", radius = "AreaOfEffectRadius" }

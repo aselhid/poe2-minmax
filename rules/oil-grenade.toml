@@ -1,0 +1,12 @@
+skill = "Oil Grenade"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Oil Grenade'"
+confidence = "looked up"
+note = "The Oil Exposure and burning oil aren't counted"
+
+[[part]]
+name = "Primary Grenade"
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

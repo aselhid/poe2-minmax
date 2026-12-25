@@ -1,0 +1,10 @@
+skill = "Viper Strike"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Viper Strike'"
+confidence = "looked up"
+note = "The Virulent Burst of the next melee attacks after an ambush isn't counted"
+
+[[extra]]
+when = "use"
+part = "Virulent Burst"
+if = "Stealth"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }

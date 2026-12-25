@@ -1,0 +1,35 @@
+skill = "Snap"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Snap'"
+confidence = "looked up"
+note = "The blasts at other enemies with the same ailment aren't counted. Infusion remnants count as picked up at once"
+
+[[part]]
+name = "Cold"
+if = "frozen"
+
+[[part]]
+name = "Lightning"
+if = "shocked"
+
+[[part]]
+name = "Fire"
+
+[[gives]]
+counter = "Cold Infusion"
+when = "use"
+if = "frozen"
+
+[[gives]]
+counter = "Lightning Infusion"
+when = "use"
+if = "shocked"
+
+[[gives]]
+counter = "Fire Infusion"
+when = "use"
+if = "ignited"
+
+[area]
+shape = "circle"
+at = "crowd"
+radius = "AreaOfEffectRadius"

@@ -1,0 +1,21 @@
+skill = "Blade of Night"
+source = ["the gem text and numbers of the game, printed by ./minmax rules", "https://poe2db.tw/us/Darkness"]
+confidence = "looked up"
+note = "The Darkness remnant counts as picked up at once"
+
+[[part]]
+name = "Ambushing"
+if = "Stealth"
+
+[[part]]
+name = "Normal Strikes"
+
+[[extra]]
+when = "use"
+part = "Grasp of Darkness"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }
+
+[[gives]]
+counter = "Darkness"
+when = "use"
+amount = 3

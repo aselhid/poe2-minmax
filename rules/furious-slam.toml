@@ -1,0 +1,13 @@
+skill = "Furious Slam"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Furious Slam'"
+confidence = "looked up"
+
+[[spends]]
+counter = "Rage"
+amount = "bear_slam_spend_X_rage_for_stronger_slam"
+part = "Enraged"
+
+[area]
+shape = "circle"
+at = "front"
+radius = "AreaOfEffectRadius"

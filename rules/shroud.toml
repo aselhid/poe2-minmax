@@ -1,0 +1,15 @@
+skill = "Shroud"
+source = ["the gem text and numbers of the game, printed by ./minmax rules", "https://poe2db.tw/us/Darkness"]
+confidence = "looked up"
+note = "Assumes that you stay in Stealth until your next attack"
+
+[[spends]]
+counter = "Darkness"
+amount = "all"
+
+[buff]
+name = "Stealth"
+seconds = 99
+uses = 1
+from = "attacks"
+lines = ["{2 * spent}% more Attack Damage"]

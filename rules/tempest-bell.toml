@@ -1,0 +1,39 @@
+skill = "Tempest Bell"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Tempest Bell'"
+confidence = "looked up"
+note = "The extra damage from Ailments on the bell isn't counted"
+
+[counter."Bell Combo"]
+max = "active_skill_required_number_of_combo_stacks"
+seconds = 6
+
+[needs]
+"Bell Combo" = "active_skill_required_number_of_combo_stacks"
+
+[[spends]]
+counter = "Bell Combo"
+amount = "all"
+
+[[gives]]
+counter = "Bell Combo"
+when = "hit"
+from = "other melee"
+
+[[extra]]
+when = "use"
+part = "Impact"
+area = { shape = "circle", at = "front", radius = "AreaOfEffectRadius" }
+
+[lasts]
+seconds = "base_skill_effect_duration / 1000"
+limit = "base_number_of_tempest_bells_allowed"
+part = "Shockwave"
+on = "hit"
+from = "other attacks"
+every = "bell_shockwave_cooldown_ms / 1000"
+times = "bell_hit_limit"
+
+[area]
+shape = "circle"
+at = "front"
+radius = "AreaOfEffectRadius"
