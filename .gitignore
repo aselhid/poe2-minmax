@@ -1,0 +1,8 @@
+# The player's own data: characters, goals, builds, saved trade pages, results
+my/
+vendor/
+__pycache__/
+*.pyc
+.DS_Store
+# Working notes of whoever maintains this repo
+.plans/

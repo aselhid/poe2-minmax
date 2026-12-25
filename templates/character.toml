@@ -1,0 +1,10 @@
+# The character as it is now, and every upgrade that was suggested. All commands start from this file and build.xml.
+# status: suggested (not confirmed, so not counted) · done (counted on top of the export) · in build (part of the last export) · rejected (never suggest again)
+exported = @TODAY@
+# skill_slots = 9           # how many skills fit. Without it the tool doesn't warn
+
+# Buffs that Path of Building leaves out, as lines it can read. Use with: try --buff "Name"
+[buffs]
+
+# The worn flasks: life = { amount = 1628, seconds = 3, uses = 7 }
+[flasks]

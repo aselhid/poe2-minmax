@@ -1,0 +1,56 @@
+# What the tool assumes about you and the fight. Your agent edits this for you. Change a line and run again.
+
+# ---- What you want ------------------------------------------------------
+# gem      the skill. part = "..." picks one of its parts, when Path of Building lists several
+# weight   how much it matters. Only the ratio between weights counts
+# measure  "all damage" (hits, ailments, damage over time and minions), "damage" (hits only) or "stun" (heavy stun buildup)
+# floor    hard limit. "current" = never worse than now
+# fight    conditions for this goal only, on top of [fight]
+# >>> goals, rewritten by ./minmax goals
+# <<< goals
+
+[floors]                    # hard limits on Path of Building stats. "current" = no lower than now
+TotalEHP = "current"        # effective health
+LifeRegenRecovery = 0       # per second. A build that loses life on purpose needs a lower number
+
+# ---- The fight -----------------------------------------------------------
+# Only what the build really keeps up belongs here. Some lines that Path of Building knows:
+#   conditionEnemyShocked = true, conditionEnemyIgnited = true, conditionEnemyChilled = true, conditionFullLife = true
+#   usePowerCharges = true, useFrenzyCharges = true, useEnduranceCharges = true, multiplierRage = 30
+[fight]
+enemyIsBoss = "Boss"
+enemyLevel = @LEVEL@
+
+# The final tree is scored again under each of these, to show if it only wins on paper
+[checks]
+"a boss 10 levels higher" = { enemyLevel = @HIGHER@ }
+
+# ---- Which weapon set each skill uses: 1, 2 or 0 for both ------------------
+# >>> sets, rewritten by ./minmax goals
+# <<< sets
+
+# ---- Gear and trade --------------------------------------------------------
+[gear]
+ehp_weight = 0.7            # +1% effective health counts like +0.7% damage
+league = ""                 # as the trade site spells it
+limit = 0                   # most to pay per item in Exalted Orbs. 0 = no limit
+limits = {}                 # other limits for one slot, such as { boots = 5 }
+move_speed = 0              # least movement speed on boots in a search. 0 = no worse than the worn ones
+instant_only = true         # leave out sellers who must be online
+rates = {}                  # what one orb is worth in Exalted, such as { divine = 300, chaos = 12 }
+set_budgets = []            # total Exalted for a full set, such as [20, 40]
+
+# ---- Passive tree ----------------------------------------------------------
+[tree]
+keep = []                   # never refund these. For passives whose use Path of Building can't score
+avoid = []                  # never take these
+keystones = false           # may the search take keystones?
+
+[supports]
+avoid = []                  # supports you never want
+sockets = {}                # support sockets per skill, such as { Spark = 4 }. An export only lists the filled ones, so 2 is assumed
+
+[tuning]
+starts = 1                  # places the tree search starts from. Use tree --starts 4 before a real respec
+ehp_weight = 0.25           # +1% effective health is worth this many points of a goal
+move_cost = 0.3             # what a point must earn to be worth refunding

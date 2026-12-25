@@ -1,0 +1,505 @@
+-- Long-lived Path of Building process. Reads one JSON request per line on stdin and
+-- answers with one JSON line on stdout. PoB's own logging goes to stderr.
+-- Run by minmax.py with cwd = PathOfBuilding-PoE2/src.
+local out = io.stdout
+function print(...)
+	local t = { ... }
+	for i = 1, select("#", ...) do t[i] = tostring(t[i]) end
+	io.stderr:write(table.concat(t, "\t"), "\n")
+end
+dofile("HeadlessWrapper.lua")
+local json = require("dkjson")
+local ATTR = { "Strength", "Dexterity", "Intelligence" }
+
+local GEM = {} -- gem name -> gem data, current version preferred over legacy
+for _, gd in pairs(data.gems) do
+	local old = GEM[gd.name]
+	if not old or old.grantedEffect.legacy then GEM[gd.name] = gd end
+end
+
+local ST = {} -- the build currently loaded
+
+local function frame() build.buildFlag = true; runCallback("OnFrame") end
+local function groups() return build.skillsTab.socketGroupList end
+local function findGroup(name)
+	for i, g in ipairs(groups()) do
+		local a = g.gemList[1]
+		if a and a.nameSpec == name then return g, i end
+	end
+end
+local function gemReq(gd, level)
+	local l = gd.grantedEffect.levels[level]
+	return l and l.levelRequirement or 0
+end
+-- PoB calculates illegal gem levels without complaint, so they are refused here.
+local function checkGem(gd, level)
+	if gd.grantedEffect.support then return end
+	if level < (gd.Tier or 1) then error(gd.name .. " starts at level " .. gd.Tier .. ", so level " .. level .. " does not exist", 0) end
+	local need = gemReq(gd, level)
+	if need > build.characterLevel then error(gd.name .. " level " .. level .. " needs character level " .. need, 0) end
+end
+local function makeGem(name, level, quality)
+	local gd = GEM[name] or error("no gem called " .. tostring(name), 0)
+	level = level or (gd.grantedEffect.support and 1 or gd.Tier or 1)
+	checkGem(gd, level)
+	return { level = level, quality = quality or 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+		gemId = gd.id, nameSpec = gd.name, skillId = gd.grantedEffectId, gemData = gd }
+end
+local function setSupports(g, names)
+	for j = #g.gemList, 2, -1 do g.gemList[j] = nil end
+	for _, n in ipairs(names) do g.gemList[#g.gemList + 1] = makeGem(n) end
+	build.skillsTab:ProcessSocketGroup(g)
+end
+local function applyChanges(changes)
+	local names = {}
+	for n in pairs(changes or {}) do names[#names + 1] = n end
+	table.sort(names)
+	for _, n in ipairs(names) do
+		local c, g = changes[n], (findGroup(n))
+		if c.remove then
+			local _, i = findGroup(n)
+			if i then table.remove(groups(), i) end
+			goto next
+		end
+		if c.add and not g then
+			g = { gemList = { makeGem(n, c.level, c.quality) }, enabled = true, set1 = true, set2 = true, set3 = true }
+			groups()[#groups() + 1] = g
+		end
+		if not g then error("the build has no skill called " .. n, 0) end
+		local a = g.gemList[1]
+		if c.level then checkGem(a.gemData, c.level); a.level = c.level end
+		if c.quality then a.quality = c.quality end
+		if c.supports then setSupports(g, c.supports) else build.skillsTab:ProcessSocketGroup(g) end
+		if c.weapon_set then for k = 1, 3 do g["set" .. k] = c.weapon_set == 0 or k == c.weapon_set end end
+		::next::
+	end
+end
+local function applyItems(items)
+	local tab, slots = build.itemsTab, {}
+	for slot in pairs(items or {}) do slots[#slots + 1] = slot end
+	table.sort(slots)
+	for _, slot in ipairs(slots) do
+		local text, from = items[slot], items[slot]:match("^copy (.+)$")
+		if not tab.slots[slot] then error("no gear slot called " .. slot, 0) end
+		if from then text = tab.items[tab.slots[from].selItemId]:BuildRaw() end
+		local item = new("Item"):Item(text)
+		if not item.base then error("PoB does not recognise the item for " .. slot, 0) end
+		item:BuildModList(); tab:AddItem(item, true); tab.slots[slot]:SetSelItemId(item.id)
+	end
+	if next(slots) then tab:PopulateSlots(); frame() end
+end
+local COUNT = {}
+for _, v in ipairs(LoadModule("Modules/ConfigOptions")) do if v.var and v.type == "count" and v.apply then COUNT[v.var] = v.apply end end
+local function applyConfig(cfg)
+	local tab = build.configTab
+	for k, v in pairs(cfg or {}) do tab.input[k] = v end
+	tab:BuildModList()
+	-- PoB treats a count of 0 as "not filled in" and then assumes the most, such as 8 Living Lightning minions
+	for k, v in pairs(cfg or {}) do if v == 0 and COUNT[k] then COUNT[k](0, tab.modList, tab.enemyModList, build) end end
+end
+
+-- Turns a skill from the profile into the list of PoB calculations it needs.
+local function resolveSkill(s)
+	local g, gi = findGroup(s.gem)
+	if not g then error("the build has no skill called " .. s.gem, 0) end
+	local a, parts = g.gemList[1], {}
+	local ge = a.gemData.grantedEffect
+	for _, p in ipairs(s.parts) do
+		local ix
+		if not p.part then ix = 1 end
+		for i, set in ipairs(ge.statSets) do if set.label == p.part then ix = i end end
+		if not ix then error(s.gem .. " has no part called " .. tostring(p.part), 0) end
+		parts[#parts + 1] = { ix = ix, uses = p.uses or 1, hits = p.hits or 1, repeatWith = p.repeat_with }
+	end
+	return { gi = gi, g = g, gem = a, effect = ge.id, parts = parts }
+end
+
+local function select_(sk, part)
+	sk.gem.statSet = { [sk.effect] = part.ix }
+	build.mainSocketGroup = sk.gi
+end
+local KEEP = { "TotalEHP", "Life", "EnergyShield", "Mana", "ManaRegenRecovery", "LifeRegenRecovery", "SpiritUnreserved", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "HitChance", "EffectiveMovementSpeedMod", "PhysicalMaximumHitTaken" }
+
+-- Hits, ailments and other damage over time per second, plus the minions of the skill
+local function everything(o, count)
+	local m = o.Minion
+	return (o.CombinedDPS or 0) + (m and (m.CombinedDPS or m.TotalDPS or 0) or 0) * math.max(count or 1, 1)
+end
+
+-- Scores a list of overrides. Every number comes from PoB's calculator.
+-- fast = PoB's own shortcut for passive changes: it reuses the skill list, so passives that add gem levels
+-- can be misjudged. Only used to scan single passives, never for a number that is reported.
+local function score(ovs, sk, stats, fast)
+	local R, dmg, time, stun, all, keep = {}, {}, {}, {}, {}, sk.gem.statSet
+	for i = 1, #ovs do R[i], dmg[i], time[i], stun[i], all[i] = {}, 0, 0, 0, 0 end
+	for pi, p in ipairs(sk.parts) do
+		select_(sk, p)
+		local calc, baseOut = build.calcsTab.calcs.getMiscCalculator(build)
+		local uses = p.uses
+		if p.repeatWith then for j = 2, #sk.g.gemList do if sk.g.gemList[j].nameSpec:find(p.repeatWith, 1, true) then uses = uses * 2; break end end end
+		local want = stats and pi == 1
+		for i, ov in ipairs(ovs) do
+			local o = baseOut
+			if next(ov) then o = calc(ov, false, fast and { skills = true, skipEHP = not want } or nil, not want) end
+			local per = everything(o, sk.gem.count)
+			if #sk.parts == 1 then all[i] = per else all[i] = all[i] + uses * p.hits * per / math.max(o.Speed or 0, 1e-6) end
+			if #sk.parts == 1 then dmg[i], time[i], stun[i] = o.TotalDPS or 0, 1, p.hits * (o.HeavyStunBuildupAvg or 0)
+			else
+				dmg[i] = dmg[i] + uses * p.hits * (o.AverageDamage or 0)
+				stun[i] = stun[i] + uses * p.hits * (o.HeavyStunBuildupAvg or 0) * (o.HitChance or 100) / 100
+				time[i] = time[i] + uses / math.max(o.Speed or 0, 1e-6)
+			end
+			if want then for _, k in ipairs(KEEP) do R[i][k] = o[k] or 0 end end
+		end
+	end
+	for i = 1, #ovs do R[i].dps = dmg[i] / time[i]; R[i].all = all[i] / time[i]; R[i].stun = stun[i] / time[i] end
+	sk.gem.statSet = keep
+	return R
+end
+
+local attrNodes = {} -- [id][1..3] = the attribute node set to Str, Dex or Int
+local function attrNode(id, k)
+	local spec = ST.spec
+	attrNodes[id] = attrNodes[id] or {}
+	if not attrNodes[id][k] then
+		local keep = spec.hashOverrides[id]
+		spec:SwitchAttributeNode(id, spec:GetAttributeIndexForNodeId(id, ATTR[k]))
+		local n = setmetatable({}, { __index = spec.nodes[id] })
+		local o = spec.hashOverrides[id]
+		n.id, n.dn, n.sd, n.mods, n.modKey, n.modList, n.type, n.allocMode, n.isAttribute = id, o.dn, o.sd, o.mods, o.modKey, o.modList, spec.nodes[id].type, 0, true
+		spec.hashOverrides[id] = keep
+		attrNodes[id][k] = n
+	end
+	return attrNodes[id][k]
+end
+-- The same passive, but allocated to weapon set 0 (both), 1 or 2
+local modeNodes = {}
+local function modeNode(n, mode)
+	local k = n.id * 4 + mode
+	if not modeNodes[k] then modeNodes[k] = setmetatable({ allocMode = mode }, { __index = n }) end
+	return modeNodes[k]
+end
+-- An empty jewel socket, counted as if it held a jewel with these lines
+local jewelNodes = {}
+local function jewelNode(n, mode, lines)
+	local k = n.id .. "/" .. mode .. "/" .. table.concat(lines, "\n")
+	if not jewelNodes[k] then
+		local L = new("ModList"):ModList()
+		for _, l in ipairs(lines) do
+			local mods, extra = modLib.parseMod(l)
+			if not mods or extra then error("PoB can't read the jewel line: " .. l, 0) end
+			for _, m in ipairs(mods) do L:AddMod(modLib.setSource(copyTable(m), "Jewel:" .. n.id)) end
+		end
+		jewelNodes[k] = setmetatable({ allocMode = mode, modList = L, sd = lines }, { __index = n })
+	end
+	return jewelNodes[k]
+end
+-- A tree is {nodes, set1, set2 = {id...}, attrs = {[id] = 1|2|3}}: the full wanted list, so results never depend on order.
+local function modes(t)
+	local want = {}
+	for _, id in ipairs(t.nodes) do want[id] = 0 end
+	for _, id in ipairs(t.set1) do want[id] = 1 end
+	for _, id in ipairs(t.set2) do want[id] = 2 end
+	return want
+end
+local function treeOverride(t)
+	if not t then return {} end
+	local add, rem, want, any = {}, {}, modes(t), false
+	for id, n in pairs(ST.spec.allocNodes) do if ST.movable[id] and not want[id] then rem[n] = true; any = true end end
+	for id, mode in pairs(want) do
+		local n = ST.spec.nodes[id] or error("no passive " .. id, 0)
+		local k = t.attrs and t.attrs[tostring(id)]
+		if t.jewel and n.type == "Socket" and not n.alloc then add[jewelNode(n, mode, t.jewel)] = true; any = true
+		elseif n.isAttribute and k then
+			if not n.alloc then add[attrNode(id, k)] = true; any = true
+			elseif n.dn ~= ATTR[k] then rem[n] = true; add[attrNode(id, k)] = true; any = true end
+		elseif not n.alloc then add[modeNode(n, mode)] = true; any = true
+		elseif (n.allocMode or 0) ~= mode then rem[n] = true; add[modeNode(n, mode)] = true; any = true end
+	end
+	return any and { addNodes = add, removeNodes = rem } or {}
+end
+
+local OPS = {}
+function OPS.setup(r)
+	if ST.key == r.key then return { cached = true } end
+	if ST.base and ST.base == r.base and next(r.items) then -- only the worn items differ
+		ST.key, ST.base, ST.core = nil, nil, nil -- if an item fails, the next request loads everything again
+		for _, slot in pairs(build.itemsTab.slots) do if slot.selItemId and r.items[slot.slotName] then slot:SetSelItemId(0) end end
+		applyItems(r.items)
+		ST.key, ST.base, ST.core = r.key, r.base, r.core
+		return { swapped = true }
+	end
+	if ST.core and ST.core == r.core then -- only the fight differs
+		ST.key = nil
+		local set = build.configTab.configSets[build.configTab.activeConfigSetId]
+		for _, k in ipairs({ "input", "placeholder" }) do wipeTable(set[k]); for n, v in pairs(ST.fight[k]) do set[k][n] = v end end
+		applyConfig(r.config)
+		frame()
+		ST.key, ST.base = r.key, r.base
+		return { switched = true }
+	end
+	ST = { key = r.key }
+	attrNodes, modeNodes, jewelNodes = {}, {}, {}
+	loadBuildFromXML(r.xml, "build")
+	ST.fight = { input = copyTable(build.configTab.input), placeholder = copyTable(build.configTab.placeholder) } -- as saved in the build
+	applyConfig(r.config)
+	applyItems(r.items)
+	applyChanges(r.changes)
+	ST.spec = build.spec
+	frame()
+	ST.base, ST.core = r.base, r.core
+	ST.movable = {}
+	for id, n in pairs(ST.spec.allocNodes) do
+		if not n.ascendancyName and n.type ~= "ClassStart" and n.type ~= "AscendClassStart"
+			and n.linked and #n.linked > 0 then ST.movable[id] = true end -- quest rewards have no links and cost no points
+	end
+	return { level = build.characterLevel }
+end
+function OPS.score(r)
+	local ovs = {}
+	for i, t in ipairs(r.trees) do ovs[i] = treeOverride(t ~= json.null and t.nodes and t or nil) end
+	return score(ovs, resolveSkill(r.skill), r.stats, r.fast)
+end
+-- Every node within reach, for the search. Nodes with identical text share one calculation.
+function OPS.graph(r)
+	local spec, dist, q = ST.spec, {}, {}
+	for id, n in pairs(spec.allocNodes) do if not n.ascendancyName then dist[id] = 0; q[#q + 1] = n end end
+	table.sort(q, function(a, b) return a.id < b.id end)
+	local i, N = 1, {}
+	while q[i] do
+		local n = q[i]; i = i + 1
+		if dist[n.id] < (r.reach or 8) then
+			for _, m in ipairs(n.linked or {}) do
+				if not dist[m.id] and not m.ascendancyName and m.type ~= "ClassStart" and m.type ~= "AscendClassStart" and not m.unlockConstraint
+					and not m.isMultipleChoice and not m.isMultipleChoiceOption and not m.isMultipleChoiceVariant and not m.isGrantedPassive then
+					dist[m.id] = dist[n.id] + 1; q[#q + 1] = m
+				end
+			end
+		end
+	end
+	for _, n in ipairs(q) do
+		local L = {}
+		for _, m in ipairs(n.linked or {}) do if dist[m.id] and not m.ascendancyName then L[#L + 1] = m.id end end
+		table.sort(L)
+		N[#N + 1] = { id = n.id, type = n.type, name = n.dn, alloc = n.alloc and true or false, set = n.alloc and (n.allocMode or 0) or 0, movable = ST.movable[n.id] or false,
+			attr = n.isAttribute and true or false, links = L, sd = table.concat(n.sd or {}, " / "),
+			fixed = (n.alloc and (n.isMultipleChoice or n.isMultipleChoiceVariant or n.isMultipleChoiceOption)) and true or false }
+	end
+	return { nodes = N, start = spec.curClass and spec.curClass.startNodeId }
+end
+-- Writes the wanted tree and gems into a real build and saves it as PoB XML.
+function OPS.export(r)
+	local spec, t = ST.spec, r.tree
+	if t then
+		local want = modes(t)
+		for id in pairs(ST.movable) do if not want[id] then local n = spec.nodes[id]; n.alloc = false; n.allocMode = 0; spec.allocNodes[id] = nil; spec.hashOverrides[id] = nil end end
+		for id, mode in pairs(want) do local n = spec.nodes[id]; n.alloc = true; n.allocMode = mode; spec.allocNodes[id] = n end
+		for id, k in pairs(t.attrs or {}) do
+			id = tonumber(id)
+			spec:SwitchAttributeNode(id, spec:GetAttributeIndexForNodeId(id, ATTR[k])); spec:ReplaceNode(spec.nodes[id], spec.hashOverrides[id])
+		end
+		build.treeTab.modFlag = true
+	end
+	build.mainSocketGroup = r.main or 1
+	for k in pairs(r.clear or {}) do build.configTab.input[k] = nil end
+	build.configTab:BuildModList()
+	frame()
+	ST = {} -- the loaded build has been changed, so the next request must load it again
+	return { xml = build:SaveDB("code"), dps = build.calcsTab.mainOutput.TotalDPS, ehp = build.calcsTab.mainOutput.TotalEHP }
+end
+local function family(a, b)
+	for _, x in ipairs(a.grantedEffect.gemFamily or {}) do for _, y in ipairs(b.grantedEffect.gemFamily or {}) do if x == y then return true end end end
+end
+function OPS.supports(r) -- supports that fit a skill
+	local g, gi = findGroup(r.gem)
+	if not g then error("the build has no skill called " .. r.gem, 0) end
+	build.mainSocketGroup = gi; frame()
+	local main, L = build.calcsTab.mainEnv.player.mainSkill, {}
+	for _, gd in pairs(GEM) do
+		local e = gd.grantedEffect
+		if e.support and not gd.lineage and not e.isLineage and not e.legacy and not e.fromItem and calcLib.canGrantedEffectSupportActiveSkill(e, main) then
+			L[#L + 1] = { name = gd.name, tier = gd.Tier, attr = gd.reqStr > 0 and "Str" or gd.reqDex > 0 and "Dex" or "Int", text = e.description, family = e.gemFamily or {} }
+		end
+	end
+	table.sort(L, function(a, b) return a.name < b.name end)
+	local now = {}
+	for j = 2, #g.gemList do now[#now + 1] = g.gemList[j].nameSpec end
+	return { supports = L, now = now }
+end
+function OPS.score_supports(r) -- r.sets = list of support name lists for r.gem
+	local g = findGroup(r.gem)
+	local keep, R, ov = { unpack(g.gemList) }, {}, treeOverride(r.tree)
+	for i, names in ipairs(r.sets) do
+		local ok, err = pcall(function() setSupports(g, names); R[i] = score({ ov }, resolveSkill(r.skill), r.stats)[1] end)
+		if not ok then R[i] = { error = tostring(err) } end
+	end
+	for j = #g.gemList, 1, -1 do g.gemList[j] = nil end
+	for j, x in ipairs(keep) do g.gemList[j] = x end
+	build.skillsTab:ProcessSocketGroup(g)
+	return R
+end
+-- Costs, speeds and damage of every skill part, plus the lines that give Rage or charges, for sim.py
+local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "HeavyStunBuildupAvg",
+	"Mana", "ManaRegenRecovery", "Life", "LifeRegenRecovery", "MaximumRage", "RageRegenRecovery", "PowerChargesMax", "PowerChargesDuration",
+	"CritChance", "CritMultiplier", "AreaOfEffectRadius", "AreaOfEffectMod", "ChainMax", "ProjectileCount" }
+function OPS.resources(r)
+	local S, L, ov = {}, {}, treeOverride(r.tree)
+	for gi, g in ipairs(groups()) do
+		local a = g.gemList[1]
+		if g.enabled and a and a.gemData then
+			local ge, parts, sup, keep = a.gemData.grantedEffect, {}, {}, a.statSet
+			for j = 2, #g.gemList do for _, set in ipairs(g.gemList[j].gemData.grantedEffect.statSets or {}) do for _, c in ipairs(set.constantStats or {}) do sup[c[1]] = (sup[c[1]] or 0) + c[2] end end end
+			for ix, set in ipairs(ge.statSets) do
+				a.statSet = { [ge.id] = ix }; build.mainSocketGroup = gi
+				local calc, o = build.calcsTab.calcs.getMiscCalculator(build)
+				if next(ov) then o = calc(ov, false, nil, true) end
+				local p, k = { part = set.label }, {}
+				for _, n in ipairs(FEW) do if type(o[n]) == "number" then p[n] = o[n] end end
+				for _, c in ipairs(set.constantStats or {}) do k[c[1]] = c[2] end
+				p.const = k
+				-- PoB leaves out that attack speed also raises the cost of a channelled attack, so pass on how much faster than the bare weapon this is
+				local w = build.itemsTab.items[build.itemsTab.slots[g.set1 == false and "Weapon 1 Swap" or "Weapon 1"].selItemId]
+				local aps = w and w.weaponData and w.weaponData[1] and w.weaponData[1].AttackRate
+				local asm = ge.levels[a.level] and ge.levels[a.level].attackSpeedMultiplier or 0
+				if aps and o.Speed then p.speedMod = o.Speed / (aps * (1 + asm / 100)) end
+				parts[#parts + 1] = p
+			end
+			a.statSet = keep
+			local lv = ge.levels[a.level] or {}
+			S[a.nameSpec] = { level = a.level, parts = parts, supports = sup, castTime = ge.castTime, perMinute = lv.cost and lv.cost.ManaPerMinute, melee = ge.skillTypes[SkillType.Melee] or false,
+				attack = ge.skillTypes[SkillType.Attack] or false, set1 = g.set1 ~= false, set2 = g.set2 ~= false }
+		end
+	end
+	local want = r.tree and r.tree.nodes and modes(r.tree)
+	for id, n in pairs(ST.spec.allocNodes) do if not want or not ST.movable[id] then for _, l in ipairs(n.sd or {}) do L[#L + 1] = { text = l, set = n.allocMode or 0, from = n.dn } end end end
+	for id, mode in pairs(want or {}) do local n = ST.spec.nodes[id]; for _, l in ipairs(n and n.sd or {}) do L[#L + 1] = { text = l, set = mode, from = n.dn } end end
+	for name, slot in pairs(build.itemsTab.slots) do
+		local it = slot.selItemId and build.itemsTab.items[slot.selItemId]
+		if it and not name:find("Flask") then for _, k in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do for _, l in ipairs(it[k] or {}) do
+			L[#L + 1] = { text = l.line, set = name == "Weapon 1" and 1 or name == "Weapon 1 Swap" and 2 or 0, from = it.name } end end end
+	end
+	table.sort(L, function(a, b) return a.text .. a.from .. a.set < b.text .. b.from .. b.set end)
+	return { skills = S, lines = L }
+end
+-- Every skill of the build with the damage of each of its parts, to choose goals from
+function OPS.overview()
+	local L = {}
+	for gi, g in ipairs(groups()) do
+		local a = g.gemList[1]
+		if g.enabled and a and a.gemData and not a.gemData.grantedEffect.support then
+			local ge, keep, parts, T = a.gemData.grantedEffect, a.statSet, {}, a.gemData.grantedEffect.skillTypes
+			for ix, set in ipairs(ge.statSets) do
+				a.statSet = { [ge.id] = ix }; build.mainSocketGroup = gi
+				local _, o = build.calcsTab.calcs.getMiscCalculator(build)
+				parts[ix] = { part = set.label, all = everything(o, a.count), hit = o.TotalDPS or 0, minion = o.Minion and (o.Minion.CombinedDPS or 0) or nil }
+			end
+			a.statSet = keep
+			L[#L + 1] = { gem = a.nameSpec, level = a.level, set1 = g.set1 ~= false, set2 = g.set2 ~= false, parts = parts,
+				basic = (a.gemId or a.gemData.id or ""):find("PlayerDefault") and true or a.nameSpec == "Parry" or a.nameSpec == "Spear Throw",
+				area = (T[SkillType.Area] or T[SkillType.Projectile] or T[SkillType.Chains]) and true or false }
+		end
+	end
+	return L
+end
+function OPS.gems() -- offline gem facts
+	local L = {}
+	for name, gd in pairs(GEM) do
+		local e = gd.grantedEffect
+		local lv = {}
+		for i = 1, gd.naturalMaxLevel or 1 do lv[i] = gemReq(gd, i) end
+		L[name] = { support = e.support or false, min_level = gd.Tier, max_level = gd.naturalMaxLevel, character_level = lv, str = gd.reqStr, dex = gd.reqDex, int = gd.reqInt,
+			spirit = e.levels[1] and e.levels[1].spiritReservationFlat, text = e.description, tags = gd.tagString, family = e.gemFamily, legacy = e.legacy or nil }
+	end
+	return L
+end
+function OPS.info() -- what is in the build
+	local G = {}
+	for i, g in ipairs(groups()) do
+		local s = {}
+		for j = 2, #g.gemList do s[#s + 1] = g.gemList[j].nameSpec end
+		local a, parts = g.gemList[1], {}
+		if a then for _, set in ipairs(a.gemData and a.gemData.grantedEffect.statSets or {}) do parts[#parts + 1] = set.label end
+			G[#G + 1] = { gem = a.nameSpec, level = a.level, quality = a.quality, supports = s, parts = parts, enabled = g.enabled } end
+	end
+	return { class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, groups = G }
+end
+-- Which copied lines are item bases, and which are mods PoB can calculate
+local BASE
+function OPS.lines(r)
+	if not BASE then BASE = {}; for k, b in pairs(data.itemBases) do BASE[b.name or k] = b end end
+	local L = {}
+	for i, l in ipairs(r.lines) do
+		local b, name = BASE[l], l
+		if not b then -- magic items carry the base inside a longer name
+			for n, x in pairs(BASE) do if #l < 70 and #n > 6 and l:find(n, 1, true) and not l:find("%d") and (not b or #n > #name) then b, name = x, n end end
+			if not b then name = nil end
+		end
+		if b then L[i] = { base = name, type = b.type } else
+			local ok, mods, extra = pcall(modLib.parseMod, l)
+			L[i] = { mod = ok and mods and #mods > 0 and not (extra and extra:match("%S")) or false }
+		end
+	end
+	return L
+end
+-- What PoB makes of one item, to compare with the numbers printed on the page
+function OPS.item(r)
+	local it = new("Item"):Item(r.text)
+	if not it.base then error("PoB does not recognise this item", 0) end
+	it:BuildModList()
+	local w, a = it.weaponData and it.weaponData[1] or {}, it.armourData or {}
+	return { phys_min = w.PhysicalMin, phys_max = w.PhysicalMax, aps = w.AttackRate, crit = w.CritChance, armour = a.Armour, evasion = a.Evasion, es = a.EnergyShield, level = it.requirements and it.requirements.level }
+end
+-- Every unique in PoB's own data that fits these item types, with average rolls, as item text. One per choice when it comes in several versions
+function OPS.uniques(r)
+	for _ = 1, 200 do if not main.uniqueDB.loading then break end; runCallback("OnFrame") end
+	local L, want = {}, {}
+	for _, t in ipairs(r.types) do want[t] = true end
+	for name, it in pairs(main.uniqueDB.list) do
+		if want[it.type] then
+			local V, picks = it.variantList or {}, {}
+			for i, v in ipairs(V) do if v:find("^Current") then picks[#picks + 1] = i end end
+			if #picks == 0 then for i, v in ipairs(V) do if not v:find("^Pre ") then picks[#picks + 1] = i end end end
+			if #picks == 0 then picks[1] = false end
+			for _, v in ipairs(picks) do
+				if v then it.variant = v end
+				local x = new("Item"):Item(it:BuildRaw())
+				if x.base then
+					x:BuildModList()
+					local bad, mods = {}, {}
+					for _, k in ipairs({ "implicitModLines", "explicitModLines" }) do for _, l in ipairs(x[k] or {}) do if x:CheckModLineVariant(l) then
+						local s = itemLib.formatModLine and itemLib.formatModLine(l) or l.line
+						s = tostring(s or l.line):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+						mods[#mods + 1] = s
+						if l.extra or not l.modList or #l.modList == 0 then bad[#bad + 1] = s end
+					end end end
+					L[#L + 1] = { name = x.title or name, base = x.baseName, type = x.type, pick = #picks > 1 and V[v] or nil, text = x:BuildRaw(), level = x.requirements and x.requirements.level or 0, mods = mods, bad = bad, source = it.source, league = it.league }
+				end
+			end
+		end
+	end
+	table.sort(L, function(a, b) return a.name .. a.base .. (a.pick or "") < b.name .. b.base .. (b.pick or "") end)
+	return L
+end
+-- One item at a time in place of the worn one, with PoB's own item comparison. Much faster than putting each one on
+local ITEM = {}
+function OPS.score_items(r)
+	local sk, R = resolveSkill(r.skill), {}
+	for i, w in ipairs(r.items) do
+		local ok, err = pcall(function()
+			local it = ITEM[w.text]
+			if not it then it = new("Item"):Item(w.text); if not it.base then error("PoB does not recognise this item", 0) end; it:BuildModList(); ITEM[w.text] = it end
+			R[i] = score({ { repSlotName = w.slot, repItem = it } }, sk, r.stats)[1]
+		end)
+		if not ok then R[i] = { error = tostring(err) } end
+	end
+	return R
+end
+loadfile(os.getenv("MINMAX_ENGINE") .. "/search.lua")(OPS)
+
+out:write('{"ready":true}\n'); out:flush()
+for line in io.stdin:lines() do
+	local r = json.decode(line)
+	local ok, res = xpcall(function() return OPS[r.op](r) end, function(e) if type(e) == "string" and not e:find(":%d+:") then return e end return debug.traceback(tostring(e), 2) end)
+	out:write(json.encode(ok and { ok = res } or { error = tostring(res) }), "\n"); out:flush()
+end
