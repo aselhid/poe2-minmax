@@ -1,0 +1,23 @@
+skill = "Shred"
+source = "https://poe2db.tw/us/Shred"
+confidence = "looked up"
+note = "The order of the strikes is in the game data: two normal, three fast, and a last one that hits twice"
+
+[[combo]]
+part = "Normal Strikes"
+uses = 2
+
+[[combo]]
+part = "Fast Strikes"
+uses = 3
+
+[[combo]]
+part = "Final Strike"
+hits = 2
+repeat_with = "Crescendo"
+
+[area]
+shape = "circle"
+at = "front"
+radius = "active_skill_base_area_of_effect_radius"
+grows = true

@@ -1,0 +1,43 @@
+# Lines on passives and items (text) and stats of support gems (stat) that give a counter. $1 is the first number in the text, "stat" is the value of the stat.
+
+[[line]]
+text = 'Gain (\d+) Rage on Melee Hit'
+gives = { counter = "Rage", when = "hit", from = "melee", amount = "$1" }
+source = "the text itself"
+confidence = "looked up"
+
+[[line]]
+stat = "gain_x_rage_on_melee_hit"
+gives = { counter = "Rage", when = "hit", from = "melee", amount = "stat" }
+source = "the text of the Rage support gems, by PoB's stat name"
+confidence = "looked up"
+
+[[line]]
+stat = "gain_x_rage_on_attack_hit"
+gives = { counter = "Rage", when = "hit", from = "attacks", amount = "stat" }
+source = "the text of the Rage support gems, by PoB's stat name"
+confidence = "looked up"
+
+[[line]]
+text = '(\d+)% chance when you gain a Power Charge to gain an additional Power Charge'
+more = { counter = "Power Charge", chance = "$1 / 100" }
+source = "the text itself"
+confidence = "looked up"
+
+[[line]]
+text = '(\d+)% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge'
+more = { counter = "Frenzy Charge", chance = "$1 / 100" }
+source = "the text itself"
+confidence = "looked up"
+
+[[line]]
+text = '(\d+)% chance when you gain an Endurance Charge to gain an additional Endurance Charge'
+more = { counter = "Endurance Charge", chance = "$1 / 100" }
+source = "the text itself"
+confidence = "looked up"
+
+[[line]]
+stat = "chance_to_gain_1_more_charge_%"
+more = { chance = "stat / 100" }
+source = "the text of the support gem, by PoB's stat name. Counts for every charge its skill gives"
+confidence = "looked up"

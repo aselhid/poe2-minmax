@@ -1,0 +1,15 @@
+skill = "Oil Barrage"
+source = "https://poe2db.tw/us/Oil_Barrage"
+confidence = "looked up"
+note = "Only the channel that burns Power Charges. The time to start and stop channelling isn't counted"
+
+[needs]
+"Power Charge" = 1
+
+[channel]
+spends = "Power Charge"
+every = "electric_spit_empowered_channel_consume_power_charge_per_X_ms / 1000"
+part = "Empowered"
+
+[area]
+shape = "one"

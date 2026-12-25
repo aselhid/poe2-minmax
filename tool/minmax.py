@@ -718,22 +718,23 @@ def main(argv, tool=None):
     import character as C
     import sim as S
     import hunt as H
-    import market as K
+    import market as K, rules as RU
     raw = argparse.RawDescriptionHelpFormatter
     c = s.add_parser("try", help="test items, gems, supports or passives on the character, as 1x, 2x", description=C.HELP, formatter_class=raw); c.add_argument("change", nargs="+"); c.add_argument("--buff", action="append", metavar="NAME", help="with a buff from character.toml running, e.g. \"Savage Fury\""); c.add_argument("--assume", action="append", metavar="IDEA", help="as if this suggested idea was done"); c.add_argument("--no-shock", action="store_true", help="the enemy is not shocked")
     c = s.add_parser("next", help="ranked list of suggested upgrades, and the best next passives"); c.add_argument("--points", type=int, help="also plan this many passive points"); c.add_argument("--set", type=int, choices=(1, 2), help="weapon set points instead of normal ones"); c.add_argument("--with-stun", action="store_true", help="rank on all goals. Without it, on damage only")
     c = s.add_parser("mark", help="an idea was done, rejected or is open again"); c.add_argument("name"); c.add_argument("status", choices=("done", "in build", "rejected", "suggested")); c.add_argument("--why")
     c = s.add_parser("idea", help="save a suggestion, so next can rank it"); c.add_argument("name"); c.add_argument("--try", dest="change", help="the change, as in try"); c.add_argument("--price", type=float, help="in Exalted"); c.add_argument("--source"); c.add_argument("--note")
     c = s.add_parser("sim", help="play your loops second by second: do Mana, Rage, Power Charges and Life hold up?"); c.add_argument("loop", nargs="*", help="names under [loops] in profile.toml. Without one: all that are not extra"); c.add_argument("--with", dest="change", action="append", metavar="CHANGE", help="also with a change, written as in try, or the name of a suggestion"); c.add_argument("--timeline", type=int, nargs="?", const=60, metavar="LINES", help="show one fight step by step")
+    c = s.add_parser("rules", help="which skills of your build have rules for the simulator, and what PoB knows about a skill"); c.add_argument("skill", nargs="*", help="show everything PoB knows about these skills, to write rules for them"); c.add_argument("--check", action="store_true", help="check every rules file against PoB")
     H.options(s)
     s.add_parser("test", help="check the engine against the numbers PoB saved in the build")
     s.add_parser("setup", help="download Path of Building and LuaJIT. Every command does this by itself when needed"); s.add_parser("update", help="get the newest version of this tool, and the Path of Building it is made for")
     a = p.parse_args(argv); import install
     if a.cmd in ("setup", "update"): return getattr(install, "cmd_" + a.cmd)()
     install.ensure(); t = tool or Tool(a)
-    pr = None if a.cmd in ST.BEFORE else Profile(paths.home() / "profile.toml")
+    pr = None if a.cmd in ST.BEFORE or a.cmd == "rules" and (a.check or a.skill) else Profile(paths.home() / "profile.toml")
     if pr and a.cmd != "test": C.use(t, pr)
-    (globals().get("cmd_" + a.cmd) or getattr(C, "cmd_" + a.cmd, None) or getattr(S, "cmd_" + a.cmd, None) or getattr(H, "cmd_" + a.cmd, None) or getattr(K, "cmd_" + a.cmd, None) or getattr(ST, "cmd_" + a.cmd))(a, t, pr)
+    next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
     t.footer()
     if not tool: t.close()
 

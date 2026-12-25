@@ -221,6 +221,7 @@ local function treeOverride(t)
 	return any and { addNodes = add, removeNodes = rem } or {}
 end
 
+
 local OPS = {}
 function OPS.setup(r)
 	if ST.key == r.key then return { cached = true } end
@@ -362,38 +363,72 @@ function OPS.score_supports(r) -- r.sets = list of support name lists for r.gem
 	build.skillsTab:ProcessSocketGroup(g)
 	return R
 end
--- Costs, speeds and damage of every skill part, plus the lines that give Rage or charges, for sim.py
-local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "HeavyStunBuildupAvg",
-	"Mana", "ManaRegenRecovery", "Life", "LifeRegenRecovery", "MaximumRage", "RageRegenRecovery", "PowerChargesMax", "PowerChargesDuration",
-	"CritChance", "CritMultiplier", "AreaOfEffectRadius", "AreaOfEffectMod", "ChainMax", "ProjectileCount" }
+
+local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "LifeCost", "LifePerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "StoredUses", "HeavyStunBuildupAvg", "FreezeBuildupAvg",
+	"Mana", "ManaRegenRecovery", "Life", "LifeRegenRecovery", "EnergyShield", "MaximumRage", "RageRegenRecovery", "PowerChargesMax", "PowerChargesDuration", "FrenzyChargesMax", "FrenzyChargesDuration", "EnduranceChargesMax", "EnduranceChargesDuration",
+	"CritChance", "CritMultiplier", "AreaOfEffectRadius", "AreaOfEffectMod", "ChainMax", "PierceCount", "ForkCountMax", "ProjectileCount", "TotalDot", "TotemPlacementTime", "ActiveTotemLimit",
+	"IgniteDPS", "IgniteDuration", "IgniteChance", "BleedDPS", "BleedDuration", "PoisonDPS", "PoisonDuration", "ShockChance", "EnergyShieldRegenRecovery" }
+
+-- What a skill does at one level, by PoB's stat names: the constants, and the numbers that grow with the level and quality
+local function statsOf(gd, ge, set, level, quality)
+	local k = {}
+	local function take(st, lv)
+		for _, c in ipairs(st.constantStats or {}) do k[c[1]] = (k[c[1]] or 0) + c[2] end
+		local row = st.levels and st.levels[lv]
+		for i, n in ipairs(st.stats or {}) do local v = row and row[i]; k[n] = (k[n] or 0) + (type(v) == "number" and v or 1) end
+	end
+	take(set, level)
+	for _, q in ipairs(ge.qualityStats or {}) do k[q[1]] = (k[q[1]] or 0) + math.floor(q[2] * (quality or 0)) end
+	for _, e in ipairs(gd and gd.additionalGrantedEffects or {}) do
+		local own = k; k = {}
+		for _, st in ipairs(e.statSets or {}) do take(st, level) end
+		for _, q in ipairs(e.qualityStats or {}) do k[q[1]] = (k[q[1]] or 0) + math.floor(q[2] * (quality or 0)) end
+		for n, v in pairs(own) do k[n] = v end
+	end
+	return k
+end
+
+-- What the fight simulator needs: costs, speeds and damage of every part of the skills in r.only (or all), the pools of each weapon set, and every line on passives and items
 function OPS.resources(r)
-	local S, L, ov = {}, {}, treeOverride(r.tree)
+	local S, L, P, ov, only, either = {}, {}, {}, treeOverride(r.tree), r.only and {}, nil
+	for _, n in ipairs(r.only or {}) do only[n] = true end
 	for gi, g in ipairs(groups()) do
 		local a = g.gemList[1]
-		if g.enabled and a and a.gemData then
-			local ge, parts, sup, keep = a.gemData.grantedEffect, {}, {}, a.statSet
-			for j = 2, #g.gemList do for _, set in ipairs(g.gemList[j].gemData.grantedEffect.statSets or {}) do for _, c in ipairs(set.constantStats or {}) do sup[c[1]] = (sup[c[1]] or 0) + c[2] end end end
+		-- Mana, Life and charges of each weapon set. A skill that only works in one set shows that set, one that works in both is calculated with the first
+		local own = g.set1 == false and "2" or g.set2 == false and "1"
+		local pool = own and not P[own] or not own and not either
+		if g.enabled and a and a.gemData and not a.gemData.grantedEffect.support and (not only or only[a.nameSpec] or pool) then
+			local ge, parts, sup, names, keep, T = a.gemData.grantedEffect, {}, {}, {}, a.statSet, a.gemData.grantedEffect.skillTypes
+			for j = 2, #g.gemList do
+				names[#names + 1] = g.gemList[j].nameSpec
+				local e = g.gemList[j].gemData and g.gemList[j].gemData.grantedEffect
+				for _, set in ipairs(e and e.statSets or {}) do for n, v in pairs(statsOf(nil, e, set, g.gemList[j].level or 1, g.gemList[j].quality)) do sup[n] = (sup[n] or 0) + v end end
+			end
 			for ix, set in ipairs(ge.statSets) do
 				a.statSet = { [ge.id] = ix }; build.mainSocketGroup = gi
 				local calc, o = build.calcsTab.calcs.getMiscCalculator(build)
 				if next(ov) then o = calc(ov, false, nil, true) end
-				local p, k = { part = set.label }, {}
-				for _, n in ipairs(FEW) do if type(o[n]) == "number" then p[n] = o[n] end end
-				for _, c in ipairs(set.constantStats or {}) do k[c[1]] = c[2] end
-				p.const = k
+				local p = { part = set.label }
+				for _, n in ipairs(FEW) do if type(o[n]) == "number" and o[n] == o[n] and math.abs(o[n]) < 1e300 then p[n] = o[n] end end
+				p.const = statsOf(a.gemData, ge, set, a.level, a.quality)
+				if o.Minion then p.minion = everything({ Minion = o.Minion }, a.count) end
 				-- PoB leaves out that attack speed also raises the cost of a channelled attack, so pass on how much faster than the bare weapon this is
 				local w = build.itemsTab.items[build.itemsTab.slots[g.set1 == false and "Weapon 1 Swap" or "Weapon 1"].selItemId]
 				local aps = w and w.weaponData and w.weaponData[1] and w.weaponData[1].AttackRate
 				local asm = ge.levels[a.level] and ge.levels[a.level].attackSpeedMultiplier or 0
 				if aps and o.Speed then p.speedMod = o.Speed / (aps * (1 + asm / 100)) end
 				parts[#parts + 1] = p
+				if own then P[own] = P[own] or p else either = either or p end
 			end
 			a.statSet = keep
-			local lv = ge.levels[a.level] or {}
-			S[a.nameSpec] = { level = a.level, parts = parts, supports = sup, castTime = ge.castTime, perMinute = lv.cost and lv.cost.ManaPerMinute, melee = ge.skillTypes[SkillType.Melee] or false,
-				attack = ge.skillTypes[SkillType.Attack] or false, set1 = g.set1 ~= false, set2 = g.set2 ~= false }
+			if not only or only[a.nameSpec] then
+				S[a.nameSpec] = { level = a.level, parts = parts, supports = sup, names = names, castTime = ge.castTime, melee = T[SkillType.Melee] or false, attack = T[SkillType.Attack] or false, area = (T[SkillType.Area] or false),
+					projectile = T[SkillType.Projectile] or false, set1 = g.set1 ~= false, set2 = g.set2 ~= false }
+			end
 		end
 	end
+	P["1"] = P["1"] or either or P["2"]; P["2"] = P["2"] or either or P["1"]
+	if r.only then return { skills = S, pools = P } end
 	local want = r.tree and r.tree.nodes and modes(r.tree)
 	for id, n in pairs(ST.spec.allocNodes) do if not want or not ST.movable[id] then for _, l in ipairs(n.sd or {}) do L[#L + 1] = { text = l, set = n.allocMode or 0, from = n.dn } end end end
 	for id, mode in pairs(want or {}) do local n = ST.spec.nodes[id]; for _, l in ipairs(n and n.sd or {}) do L[#L + 1] = { text = l, set = mode, from = n.dn } end end
@@ -403,8 +438,38 @@ function OPS.resources(r)
 			L[#L + 1] = { text = l.line, set = name == "Weapon 1" and 1 or name == "Weapon 1 Swap" and 2 or 0, from = it.name } end end end
 	end
 	table.sort(L, function(a, b) return a.text .. a.from .. a.set < b.text .. b.from .. b.set end)
-	return { skills = S, lines = L }
+	return { skills = S, pools = P, lines = L }
 end
+
+-- A skill by name: from the gems, or one that an item grants
+local function effectOf(name)
+	if GEM[name] then return GEM[name].grantedEffect, GEM[name] end
+	local best
+	for id, e in pairs(data.skills) do if e.name == name and not e.support and not e.hidden and (id:find("Player") or e.fromItem) and (not best or id < best) then best = id end end
+	return best and data.skills[best]
+end
+function OPS.facts(r) -- everything PoB knows about some skills, to write rules for them
+	local L = {}
+	for i, name in ipairs(r.names) do
+		local e, gd = effectOf(name); L[i] = { name = name }
+		if e then
+			local types, sets, lv = {}, {}, r.level or gd and gd.naturalMaxLevel or 20
+			for k, v in pairs(SkillType) do if e.skillTypes and e.skillTypes[v] then types[#types + 1] = k end end; table.sort(types)
+			for ix, st in ipairs(e.statSets or {}) do sets[ix] = { label = st.label, stats = statsOf(gd, e, st, lv, 0) } end
+			L[i] = { name = name, description = e.description or "", types = types, sets = sets, support = e.support or false }
+		end
+	end
+	return L
+end
+function OPS.stat_names()
+	local seen, L = {}, {}
+	for _, e in pairs(data.skills) do
+		for _, st in ipairs(e.statSets or {}) do for _, c in ipairs(st.constantStats or {}) do seen[c[1]] = true end; for _, n in ipairs(st.stats or {}) do seen[n] = true end end
+		for _, q in ipairs(e.qualityStats or {}) do seen[q[1]] = true end
+	end
+	for n in pairs(seen) do L[#L + 1] = n end; table.sort(L); return L
+end
+function OPS.outputs() return FEW end
 -- Every skill of the build with the damage of each of its parts, to choose goals from
 function OPS.overview()
 	local L = {}

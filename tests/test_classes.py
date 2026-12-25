@@ -1,11 +1,11 @@
 """Runs the commands a player needs on one made-up character per class, with one warm copy of the engine. Set MINMAX_SHOW to a folder to keep what they printed."""
-import argparse, contextlib, io, os, subprocess, sys, tempfile, unittest
+import argparse, contextlib, io, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent; BUILDS = ROOT / "tests/builds"
 sys.path.insert(0, str(ROOT / "tool"))
 import minmax as M, paths
 
-CORE = [["show"], ["try", "custom 20% increased Damage", "ring 1 mod +30 to maximum Life"], ["next", "--points", "3"], ["uniques", "--slot", "amulet", "--top", "3"], ["goals"]]
+CORE = [["show"], ["try", "custom 20% increased Damage", "ring 1 mod +30 to maximum Life"], ["next", "--points", "3"], ["uniques", "--slot", "amulet", "--top", "3"], ["goals"], ["rules"], ["sim", "--with", "custom 20% increased Damage"]]
 MORE = {"huntress": [["tree", "--moves", "6", "--quiet"]], "sorceress": [["together", "--moves", "4", "--quiet"]], "witch": [["tree", "--moves", "4", "--quiet"]]}
 
 
@@ -47,6 +47,15 @@ class Classes(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / "tool/minmax.py"), "help"], capture_output=True, text=True, encoding="utf-8"); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("start", r.stdout)
 
 
+    def test_the_rules_fit_path_of_building(self): code, text = self.play("rules", "--check"); self.assertEqual(code, 0, text)
+
+
+def loops(d):
+    """A plain loop for every class: its own main skills."""
+    gems = list(dict.fromkeys(re.findall(r'^gem = "(.+)"', (d / "profile.toml").read_text("utf-8"), re.M))); steps = ", ".join(f'"{g}"' for g in gems)
+    with open(d / "profile.toml", "a", encoding="utf-8") as f: f.write(f'\n[loops.boss]\nseconds = 20\nsteps = [{steps}]\n\n[loops.waves]\nwaves = true\npacks = 4\nsteps = [{steps}]\n')
+
+
 def listing(name, base, price, *mods): return "\n".join([name, base, "Requires: Level 30", *mods, f"{price}×exaltedExalted Orb", "Fee: 100", f"player#{1000 + price} listed 2 hours ago", ""])
 
 
@@ -80,6 +89,7 @@ def case(name):
         log = []
         for c in [["start", str(BUILDS / f"{name}.xml")], *CORE, *MORE.get(name, [])]:
             code, text = self.play(*c); log.append(f"##### {' '.join(c)}  (exit {code})\n{text}")
+            if c[0] == "start": loops(paths.MY / paths.ACTIVE.read_text("utf-8").strip())
             with self.subTest(command=c[0]): self.assertEqual(code, 0, text[-1500:]); self.assertNotIn("nan", text.lower().split())
         if os.environ.get("MINMAX_SHOW"): p = Path(os.environ["MINMAX_SHOW"]); p.mkdir(parents=True, exist_ok=True); (p / f"{name}.txt").write_text("\n".join(log), "utf-8")
     return test

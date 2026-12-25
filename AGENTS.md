@@ -35,7 +35,8 @@ A screenshot, item text or page that the person gives you is fine.
 | Which uniques fit | `./minmax uniques`. Average rolls, no prices |
 | Is this other build better | `./minmax compare FILE` |
 | What should I buy | `./minmax searches` makes links to searches. The person opens one, copies the page, and you save it in `my/NAME/markets/`. Then `./minmax market --once` and read `results.md` there |
-| Do I run out of mana, Rage or charges | `./minmax sim` |
+| Do I run out of mana, Rage or charges, does this buff stay up | `./minmax sim`, see "Playing a fight" |
+| How fast do I clear | `./minmax sim waves`, see "Playing a fight" |
 | What does this gem do | `./minmax lookup NAME`. If that isn't enough, search the web and save it: `./minmax note NAME FACT URL` |
 | How strong is my build | `./minmax show` |
 | A new code for the same character | `./minmax import FILE`. It lists what changed and keeps goals and ideas |
@@ -43,6 +44,17 @@ A screenshot, item text or page that the person gives you is fine.
 | "Bought it", "done", "no thanks" | `./minmax mark NAME done`, or `./minmax mark NAME rejected --why "their words"` |
 
 Save every suggestion before you end your turn: `./minmax idea NAME --try "..." --price N --source URL`. `next` ranks them, and advice that isn't saved is lost.
+
+## Playing a fight
+
+`./minmax try` compares single hits per second. `./minmax sim` plays the skills in order, so running out of something, buffs that end and long cooldowns count too. Use it when a build spends charges, Rage, Combo or infusions, or has a rotation.
+
+1. Write the loop in `profile.toml` under `[loops.NAME]`: ask the person in which order they press their skills, and propose an order first. The comments there show how. Two loops are usually enough, `boss` and `waves`.
+2. `./minmax rules` lists the skills of the build and which have rules. For each skill in the loop without rules whose text mentions something the simulator should know, write `my/rules/SKILL.toml`: read `rules/README.md`, run `./minmax rules "SKILL"`, look the skill up on the web, and check it with `./minmax rules --check`. Never invent a number: leave it out and say so in `note`.
+3. `./minmax sim boss --timeline` shows one fight step by step. Check that it plays like the game before you trust the numbers.
+4. `./minmax sim boss --with "CHANGE"` compares a change over the whole fight.
+
+The last lines of the output say what the result rests on. Pass that on: name the weakest rule, the skills without rules, and what wasn't simulated. When a new rule works, offer once to send it back to the project as a pull request.
 
 ## Before you answer
 

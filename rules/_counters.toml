@@ -1,0 +1,39 @@
+# Things a character builds up and spends. max, seconds and regen can be numbers or names of PoB results.
+# every: only one gain per this many seconds. pause and loss: how long after the last gain it starts to drop, and how much per second.
+# pob: how to tell PoB that the counter is full, for damage that grows with it.
+
+["Power Charge"]
+max = "PowerChargesMax"
+seconds = "PowerChargesDuration"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+confidence = "looked up"
+
+["Frenzy Charge"]
+max = "FrenzyChargesMax"
+seconds = "FrenzyChargesDuration"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+confidence = "looked up"
+
+["Endurance Charge"]
+max = "EnduranceChargesMax"
+seconds = "EnduranceChargesDuration"
+source = "PoB: maximum and duration. Gaining a charge renews the duration of all of them (https://www.poe2wiki.net/wiki/Charge)"
+confidence = "looked up"
+
+[Rage]
+max = "MaximumRage"
+every = 0.5
+pause = 4
+loss = 5
+regen = "RageRegenRecovery"
+pob = { multiplierRage = 99 }
+held_only = ["LifeRegenRecovery"]   # Berserk drains Life only while Rage isn't dropping
+about = "Being hit also stops the loss, which is not counted"
+source = "https://poe2db.tw/us/Rage"
+confidence = "looked up"
+
+[Corpse]
+max = 99
+about = "In a wave every kill leaves one. In other loops: corpses = new ones per round"
+source = "every killed monster leaves a corpse unless a skill destroys it"
+confidence = "looked up"

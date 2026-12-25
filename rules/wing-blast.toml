@@ -1,0 +1,20 @@
+skill = "Wing Blast"
+source = "https://poe2db.tw/us/Wing_Blast"
+confidence = "looked up"
+stuns_primed = true
+note = "The width of the blast is a guess"
+
+[[extra]]
+when = "stun"
+part = "Shockwave"
+
+[area]
+shape = "cone"
+angle = 120
+length = "active_skill_base_area_of_effect_radius"
+
+[[gives]]
+counter = "Power Charge"
+when = "stun"
+amount = "wing_blast_chance_to_gain_power_charge_on_stun_% / 100"
+per = "power"

@@ -1,0 +1,22 @@
+# How enemies behave in the simulator.
+primed = 70            # % of the stun bar at which an enemy is Primed for Stun. This is for unique bosses, others are primed earlier
+stun_harder = 5        # right after a stun the threshold is this many times higher on top ...
+stun_recovery = 16.5   # ... and falls back to normal over this many seconds, counted from the start of the stun
+flask_below = 0.35     # the mana flask is drunk below this part of maximum Mana
+source = ["https://poe2db.tw/us/Heavy_Stun", "PoB's game constants for the higher threshold", "flask_below is a choice"]
+confidence = "looked up"
+
+# Packs of monsters for wave clearing. Distances: 10 = 1 metre. Life per level is in PoB's data, the rest has no source:
+# these are guesses, and the report repeats itself with other values to show whether they matter.
+[waves]
+packs = 30             # per run
+walk = 2.5             # seconds to the next pack
+normal = 12
+magic = 3
+rare_every = 4         # one rare in every so many packs
+life_magic = 2.5       # times the life of a normal monster
+life_rare = 8
+spread = 25            # radius of a pack before it runs at you
+speed = 25             # how fast monsters come closer, per second
+start_distance = 45
+body = 4               # radius of a monster

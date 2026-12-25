@@ -1,0 +1,29 @@
+skill = "Savage Fury"
+source = "https://poe2db.tw/us/Savage_Fury"
+confidence = "looked up"
+time = 0
+
+[needs]
+Fury = 1
+
+[counter.Fury]
+max = "wild_beast_maximum_energy"
+blocked_by = "Savage Fury"
+
+[[gives]]
+counter = "Fury"
+when = "hit"
+from = "attacks"
+amount = "wild_beast_energy_per_hit"
+
+[[spends]]
+counter = "Fury"
+amount = "all"
+
+[buff]
+name = "Savage Fury"
+seconds = "base_skill_effect_duration / 1000"   # per Fury
+per = "Fury"
+longer = true          # PoB leaves the duration support out of this one
+lines = ["You have Onslaught", "{wild_beast_damage_+%_final}% more Damage"]
+life_loss = "wild_beast_life_lost_%_per_minute_nonlethal / 60"   # % of maximum life per second

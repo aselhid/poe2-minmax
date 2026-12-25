@@ -95,6 +95,6 @@ def command(a, t, pr):
          "| File | You wear now | Search | Up to | Most useful stats |", "|---|---|---|---|---|"]
     for o in out:
         extra = ("Solar Amulets only. " if o["solar"] else "") + "".join(f"At least {n['value']['min']}{'% movement speed' if n['id'] == MOVE else ' ' + next(k for k, v in ATTR.items() if v == n['id'])}. " for n in o["need"])
-        D.append(f"| `{o['f']}.txt` | {o['have']} | [{o['title']}]({o['url']}) | {str(o["limit"]) + " Exalted" if o["limit"] else "any price"} | {extra}{', '.join(o['best'][:4])} |")
+        D.append(f"| `{o['f']}.txt` | {o['have']} | [{o['title']}]({o['url']}) | {str(o['limit']) + ' Exalted' if o['limit'] else 'any price'} | {extra}{', '.join(o['best'][:4])} |")
     D += ["", "If a search shows almost nothing, lower the minimum Sum on the search form. Sum only helps to sort the page. `./minmax market` does the real ranking."]
     o = paths.home() / "trade-searches.md"; o.write_text("\n".join(D) + "\n"); print(f"wrote {paths.shown(o)}")

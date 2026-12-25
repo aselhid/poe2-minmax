@@ -1,0 +1,3 @@
+skill = "Berserk"
+source = ["https://poe2db.tw/us/Berserk", "PoB: the effect of Rage and the Life it costs. See held_only of Rage in _counters.toml"]
+confidence = "looked up"

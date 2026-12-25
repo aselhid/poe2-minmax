@@ -1,28 +1,47 @@
-"""Checks waves.py on a made-up character. Run: python3 -m unittest discover tests"""
-import sys, unittest
+"""Checks waves.py on a made-up character."""
+import math, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tool")); sys.path.insert(0, str(Path(__file__).resolve().parent))
-import waves
-from test_sim import kit, part, skill, RULE
+import rules as RU, sim, waves
+from test_sim import POOL, part, skill
 
-LOOP = dict(waves=True, packs=5, seconds=1e5, boss=False, steps=["Rolling Magma"], walk=1, normal=5, magic=0, rare_every=99, life_magic=2.5, life_rare=8, spread=1, speed=25, start_distance=45, body=4, magma_angle=0, magma_overlap=True, rend_radius=20)
+LOOP = dict(waves=True, packs=5, seconds=1e5, boss=False, steps=["Orb"], walk=1, normal=5, magic=0, rare_every=99, life_magic=2.5, life_rare=8, spread=1, speed=25, start_distance=45, body=4)
 
 
-def run(dps, radius=20, balls=1, chains=0, base=100, **loop):
-    m = skill(part(part="Rolling Magma", Speed=1, TotalDPS=dps, AreaOfEffectRadius=radius, ProjectileCount=balls, ChainMax=chains, const={"magma_orb_base_bounce_range": 10, "magma_orb_target_distance_absolute_minimum": 8}), ws=2, melee=False)
-    k = kit()
-    for r in k["R"].values(): r["skills"] = {"Rolling Magma": m}
-    k["skills"] = {"Rolling Magma": m}
-    return waves.Waves(k, {**LOOP, **loop}, RULE, 0, base).run()
+def make(dps, area=None, base=100, p={}, rules={}, **loop):
+    S = {"Orb": skill(part(part="Orb", Speed=1, TotalDPS=dps, **p), melee=False)}; ask = lambda keys, only: [dict(skills=S, pools={"1": POOL, "2": POOL}, lines=[]) for _ in keys]
+    R = RU.Rules([RU.paths.ROOT / "rules"]); R.skills["Orb"] = dict(skill="Orb", confidence="looked up", **({"area": area} if area else {}), **rules); L = {**LOOP, **loop}; return waves.Waves(sim.Kit(None, L, R, ask), L, 0, base)
+
+
+def run(*a, **kw): return make(*a, **kw).run()
+def hit(area, foes, p={}, dps=1000, **kw):
+    """Which of these enemies one use kills."""
+    f = make(dps, area, p=p, **kw); f.foes = [dict(kind="normal", x=x, y=y, stop=0, life=1, n=i) for i, (x, y) in enumerate(foes)]; f.hit("Orb", f.k.part(f, "Orb")); return sorted(set(range(len(foes))) - {e["n"] for e in f.foes})
+
+
+BALL = dict(shape="circle", at="crowd", radius=20)
 
 
 class Rules(unittest.TestCase):
-    def test_overkill_does_not_clear_faster(self): self.assertEqual(set(run(1000).casts), {1}); self.assertEqual(run(1000).times, run(9000).times)
-    def test_two_hits_when_one_is_too_weak(self): self.assertEqual(set(run(100, base=120).casts), {2})   # damage 75 to 125, life 96 to 144
-    def test_small_area_needs_more_throws(self): self.assertGreater(sum(run(1000, 3, spread=40, speed=0).casts), sum(run(1000, 30, spread=40, speed=0).casts))
-    def test_balls_that_may_not_overlap(self): self.assertGreater(sum(run(60, balls=3, base=100, magma_overlap=False).casts), sum(run(60, balls=3, base=100).casts))
-    def test_every_build_meets_the_same_packs(self):
-        a, b = run(100), run(900); a.spawn(0); b.spawn(0); self.assertEqual([(e["x"], e["life"]) for e in a.foes], [(e["x"], e["life"]) for e in b.foes])
+    def test_overkill_does_not_clear_faster(self): self.assertEqual(set(run(1000, BALL).casts), {1}); self.assertEqual(run(1000, BALL).times, run(9000, BALL).times)
+    def test_two_hits_when_one_is_too_weak(self): self.assertEqual(set(run(100, BALL, base=120).casts), {2})   # damage 75 to 125, life 96 to 144
+    def test_small_area_needs_more_uses(self): self.assertGreater(sum(run(1000, {**BALL, "radius": 3}, spread=40, speed=0).casts), sum(run(1000, {**BALL, "radius": 30}, spread=40, speed=0).casts))
+    def test_balls_that_may_not_overlap(self): B = dict(shape="bounce", radius=20, count=3, angle=0, first=8, overlap=False); self.assertGreater(sum(run(60, B).casts), sum(run(60, {**B, "overlap": True}).casts))
+    def test_every_build_meets_the_same_packs(self): a, b = run(100, BALL), run(900, BALL); a.spawn(0); b.spawn(0); self.assertEqual([(e["x"], e["life"]) for e in a.foes], [(e["x"], e["life"]) for e in b.foes])
+
+    # enemies are 4 wide, so a radius of 10 reaches those whose middle is within 14
+    def test_circle(self): self.assertEqual(hit(dict(shape="circle", at="you", radius=10), [(13, 0), (0, -13), (15, 0)]), [0, 1])
+    def test_cone(self): self.assertEqual(hit(dict(shape="cone", angle=90, length=30), [(20, 0), (20, 1), (20, 2), (-20, 0), (40, 0)]), [0, 1, 2])
+    def test_line(self): self.assertEqual(hit(dict(shape="line", width=4, length=50), [(20, 0), (40, 0), (50, 3), (20, 20), (-10, 0)]), [0, 1, 2])
+    def test_one(self): self.assertEqual(len(hit(dict(shape="one"), [(20, 0), (21, 0)])), 1)
+    def test_fan(self):
+        row = [(20, 0), (30, 0), (40, 0), (20, 60)]; self.assertEqual(hit(dict(shape="fan"), row), [0]); self.assertEqual(hit(dict(shape="fan"), row, dict(PierceCount=1)), [0, 1]); self.assertEqual(hit(dict(shape="fan"), row, dict(ChainMax=2)), [0, 1, 2])
+        self.assertEqual(hit(dict(shape="fan", radius=8), row), [0, 1])
+
+    def test_area_grows_by_the_square_root(self): self.assertEqual(hit(dict(shape="circle", at="you", radius=10, grows=True), [(23, 0), (25, 0)], dict(AreaOfEffectMod=4)), [0])
+    def test_melee_steps_up(self): f = make(1000, BALL); f.k.skills["Orb"]["melee"] = True; f.run(); self.assertEqual(set(f.casts), {1}); f = make(1000, BALL, speed=0); f.k.skills["Orb"]["melee"] = True; f.run(); self.assertFalse(f.failed)   # reach is 16, and some stop at 18 or never come
+    def test_too_weak(self): f = run(1, BALL); self.assertTrue(f.failed); self.assertEqual(len(f.times), 1)
+    def test_kills_give_corpses(self): f = make(1000, BALL, rules=dict(spends=[dict(counter="Corpse", amount=99)])); f.spawn(0); f.n["Corpse"] = 0; [f.advance(.1) for _ in range(5)]; f.hit("Orb", f.k.part(f, "Orb")); self.assertEqual(f.n["Corpse"], 5)
 
 
 if __name__ == "__main__": unittest.main()

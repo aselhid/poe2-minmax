@@ -1,0 +1,14 @@
+skill = "Devour"
+source = "https://poe2db.tw/us/Devour"
+confidence = "looked up"
+reach = 99
+
+[[spends]]
+counter = "Corpse"
+amount = "1 + wyvern_devour_max_extra_corpses_to_consume"
+
+[[gives]]
+counter = "Power Charge"
+when = "use"
+amount = 1
+per = "Corpse"

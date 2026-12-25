@@ -42,6 +42,28 @@ instant_only = true         # leave out sellers who must be online
 rates = {}                  # what one orb is worth in Exalted, such as { divine = 300, chaos = 12 }
 set_budgets = []            # total Exalted for a full set, such as [20, 40]
 
+# ---- How you play ----------------------------------------------------------
+# Loops for ./minmax sim: your skills in the order you use them, again and again. Rules in rules/ say what each skill needs, spends and gives.
+# A step is a skill, then one of: 3 times, 2 s, until primed, until full Rage, until 5 NAME (a counter), until empty, until 1 left. "wait 3 s" is walking.
+# Add "if" and conditions, joined with "and": ready (off cooldown), Power Charge, full Rage, 5 NAME, no NAME (a counter or a buff), Corpse, primed, stunned, not stunned.
+# start = what you have at the beginning. always = minions and auras that do damage all the time. filler = what you use without Mana.
+# power = Monster Power: 1 normal, 2 magic, 5 rare, 20 unique. stun_seconds = how long the enemy stays down. boss = false: no stun. corpses = new ones per round
+# extra = true: only runs when you name it.
+#
+# [loops.boss]
+# about = "a unique boss without other enemies"
+# seconds = 60
+# power = 20
+# stun_seconds = 6
+# steps = ["Frost Bomb if ready", "Spark 3 s"]
+#
+# [loops.waves]                # packs of monsters. The first step that can be used is used, until the pack is dead
+# waves = true
+# fight = { enemyIsBoss = "None", conditionEnemyShocked = false }
+# steps = ["Spark"]
+# after = []                   # after each pack
+# normal = 12                  # and other guesses about packs, see [waves] in rules/_fight.toml
+
 # ---- Passive tree ----------------------------------------------------------
 [tree]
 keep = []                   # never refund these. For passives whose use Path of Building can't score

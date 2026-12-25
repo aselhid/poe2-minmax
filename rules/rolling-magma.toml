@@ -1,0 +1,14 @@
+skill = "Rolling Magma"
+source = "https://poe2db.tw/us/Rolling_Magma"
+confidence = "looked up"
+note = "The angle between the balls is a guess"
+
+[area]
+shape = "bounce"
+radius = "AreaOfEffectRadius"
+count = "ProjectileCount"
+angle = 12
+first = "magma_orb_target_distance_absolute_minimum"
+jump = "magma_orb_base_bounce_range"
+times = "1 + ChainMax"
+overlap = true

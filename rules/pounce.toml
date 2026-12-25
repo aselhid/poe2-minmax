@@ -1,0 +1,9 @@
+skill = "Pounce"
+source = "https://poe2db.tw/us/Pounce"
+confidence = "looked up"
+reach = 99
+
+[area]
+shape = "circle"
+at = "front"
+radius = "AreaOfEffectRadius"
