@@ -1,5 +1,26 @@
 {
   "pob": "b949cfcb0de85effa68285cc86835b081a545258",
   "luajit": "2460b3ff93a1c955de3d62cfc825de7d68dc272e",
-  "luajit_builds": {}
+  "luajit_builds": {
+    "linux-arm64": {
+      "file": "luajit-linux-arm64",
+      "sha256": "17c8be5240ef5eece3d7e5521f75897ebd4f446dc10ff887953c63d73ab167da"
+    },
+    "linux-x86_64": {
+      "file": "luajit-linux-x86_64",
+      "sha256": "5fc3fd4193e5941b55fdcff871cdc67b3ca4c5168a12496b25d069c75ea4ab2c"
+    },
+    "macos-arm64": {
+      "file": "luajit-macos-arm64",
+      "sha256": "0fe80b76abcf101fd4d10359178bd63ca9ef8b5ae8e866e320bf57d52e96b5ea"
+    },
+    "macos-x86_64": {
+      "file": "luajit-macos-x86_64",
+      "sha256": "36dd63d1206c0c0725f0f4919793bc88d5cfd7d707a4c4295e3f0c91f41d8284"
+    },
+    "windows-x86_64": {
+      "file": "luajit-windows-x86_64.exe",
+      "sha256": "25bb7397fdef2a2ac40f230e4b21c9a09910dc1fae8f8dbcfad7285f5194efe8"
+    }
+  }
 }
