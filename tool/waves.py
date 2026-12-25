@@ -50,9 +50,9 @@ class Waves(sim.Fight):
 
     def near(self, x, y, radius): return [e for e in self.foes if math.hypot(e["x"] - x, e["y"] - y) <= radius + self.loop["body"]]
 
-    def deal(self, skill, p, hits, area):
+    def deal(self, skill, p, hits, area, how=None):
         if not self.foes or not p["hit"]: return
-        r = self.k.rules.get(skill, {}).get("area") or shape(self.k.skills[skill], p); v = {**self.k.scope(skill), **{k: x for k, x in p.items() if isinstance(x, (int, float))}, **p["const"]}; get = lambda k, default: RU.value(r[k], v) if k in r else default
+        r = how or self.k.rules.get(skill, {}).get("area") or shape(self.k.skills[skill], p); v = {**self.k.scope(skill), **{k: x for k, x in p.items() if isinstance(x, (int, float))}, **p["const"]}; get = lambda k, default: RU.value(r[k], v) if k in r else default
         close = min(self.foes, key=far); size = self.loop.get("area", 1) * math.sqrt(area * (p.get("AreaOfEffectMod", 1) if r.get("grows") else 1)); radius = get("radius", 0) * size; what, body = r["shape"], self.loop["body"]
         seen = set() if self.loop.get("once") else None
         def hit(L):

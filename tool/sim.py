@@ -58,6 +58,7 @@ class Kit:
         names = "|".join(re.escape(c) for c in R.counters if c != "Corpse")
         for x in base["lines"]:
             if not x.get("used") and re.search(rf"\b({names})s?\b", x["text"]) and re.match(r"(Gain|Lose|Regenerate|\d+% (Surpassing )?chance|Recover|Skills Cost|No Inherent)", x["text"]): self.odd.append(f"{x['text']} ({x['from']})")
+        self.lead = {n: next((p["part"] for p in g["parts"] if p.get("TotalDPS")), None) for n, g in self.skills.items() if n not in self.rules and not g["parts"][0].get("TotalDPS")}   # a thrown trap does nothing itself, what it sets off does
         self.combo = {}
         for n in self.only:
             if L := self.rules.get(n, {}).get("combo"): self.combo[n] = [(x["part"], RU.value(x.get("hits", 1), self.scope(n))) for x in L for _ in range(x.get("uses", 1) * (2 if x.get("repeat_with") in self.skills[n].get("names", []) else 1))]
@@ -69,7 +70,7 @@ class Kit:
     def scope(self, n): p = self.skills[n]["parts"][0]; return {**{k: v for k, v in p.items() if isinstance(v, (int, float))}, **p["const"], "power": self.loop.get("power", 1), "level": self.skills[n]["level"]}
     def give(self, g, skill, scope, ws):
         """The formulas that don't change during a fight are worked out here."""
-        self.gives.setdefault(g.get("when", "use"), []).append(dict(g, skill=skill, ws=ws, amount=RU.value(g.get("amount", 1), scope), chance=RU.value(g.get("chance", 1), scope), **{"from": g.get("from", "own")}))
+        self.gives.setdefault(g.get("when", "use"), []).append(dict(g, skill=skill, ws=ws, amount=RU.value(g.get("amount", 1), scope), chance=RU.value(g.get("chance", 1), scope), after=RU.value(g.get("after", 0), scope), **{"from": g.get("from", "own")}))
     def line(self, l, scope, skill, ws):
         if g := l.get("gives"): self.give(g, skill, scope, ws)
         if m := l.get("more"): self.more.append((m.get("counter"), skill, ws, RU.value(m["chance"], scope)))
@@ -122,7 +123,7 @@ class Fight:
         self.k, self.loop, self.rule, self.rng, self.free, self.log = k, loop, k.R.fight, random.Random(seed), free, log
         self.boss = loop.get("boss", True); st = loop.get("start", {}); self.t, self.ws, self.now = 0.0, 1, ""; self.stunned, self.bars, self.last_stun = 0.0, {"stun": 0.0, "freeze": 0.0}, -99.0
         self.n = {c: float(d["max"] if c in free else min(st.get(c, RU.value(d.get("start", 0), {})), d["max"])) for c, d in k.counters.items()}; self.end = {c: d["hold"][1] for c, d in k.counters.items()}; self.gained = dict.fromkeys(self.n, -99.0); self.counted = dict.fromkeys(self.n, -99.0)
-        self.buffs, self.mods, self.loss, self.cool, self.things, self.dots, self.fired, self.depth = {}, {}, {}, {}, [], {}, {}, 0
+        self.buffs, self.mods, self.loss, self.cool, self.things, self.dots, self.fired, self.depth = {}, {}, {}, {}, [], {}, {}, 0; self.later, self.left = [], {}
         self.damage, self.channeled, self.rounds, self.spent, self.curve, self.missed = 0.0, 0.0, [], {}, [], {}; self.short, self.waited, self.idle = None, 0.0, 0.0
         for n in k.held: self.mod(n, k.rules[n]["buff"], 0)
         pool = k.pool(self); self.top, self.toplife = pool["Mana"], pool["Life"]; self.mana, self.life = self.top, self.toplife; self.low, self.lowlife = self.mana, self.life
@@ -148,6 +149,7 @@ class Fight:
         while dt > 1e-9:
             d = min(dt, 0.1); dt -= d; self.t += d; k = self.k
             for b in [b for b in self.mods if self.t >= self.buffs[b] - 1e-6]: del self.mods[b]; self.loss.pop(b, None); self.event("end", b)
+            for x in [x for x in self.later if x[0] <= self.t]: self.later.remove(x); self.gain(*x[1:])
             p = k.pool(self); self.mana += p["ManaRegenRecovery"] * d + (self.flask["amount"] / self.flask["seconds"] * d if self.t < self.drink_until else 0); self.mana = self.top if "mana" in self.free else min(self.mana, self.top)
             self.life = min(self.toplife, self.life + self.regen(p) * d - sum(self.loss.values()) / 100 * self.toplife * d); self.lowlife = min(self.lowlife, self.life)
             for c, x in k.counters.items():
@@ -214,6 +216,7 @@ class Fight:
             if g["ws"] not in (0, self.ws) or not self.suits(who, g["skill"], skill) or g.get("if") and not self.is_(g["if"]) or g["chance"] < 1 and self.rng.random() >= g["chance"]: continue
             per = 1 if not g.get("per") else self.loop.get("power", 1) if g["per"] == "power" else (spent or {}).get(g["per"], 0); n = g["amount"] * per
             if n and g["skill"] is None: got[g["counter"]] = got.get(g["counter"], 0) + n   # lines of the same kind add up to one gain
+            elif n and g.get("after"): self.later.append((self.t + g["after"], g["counter"], n, g["skill"]))
             elif n: self.gain(g["counter"], n, g["skill"] if g["from"] == "own" else skill)
         for c, n in got.items(): self.gain(c, n, skill)
         for n in (*self.k.auto, *(x for x in self.k.names if self.k.rules.get(x, {}).get("trigger"))) if self.depth < 2 else ():
@@ -226,25 +229,27 @@ class Fight:
         """A buff starts. The character's own numbers under [buffs] go before the rule."""
         name = b.get("name", skill); sc = {**self.k.scope(skill), "spent": spent}; own = (self.k.s.c.get("buffs", {}) if self.k.s else {}).get(name); lines = tuple(own.split("\n")) if own else tuple(RU.fill(l, sc) for l in b.get("lines", []))
         self.buffs[name] = self.t + seconds; self.mods[name] = (name, lines, tuple(sorted(b.get("pob", {}).items())))
+        if b.get("uses"): self.left[name] = [RU.value(b["uses"], sc), b.get("from", "attacks"), skill]
         if b.get("life_loss"): self.loss[name] = RU.value(b["life_loss"], sc)
 
     # ---- skills
-    def hit(self, skill, p, hits=1, area=1):
-        self.deal(skill, p, hits, area)
+    def hit(self, skill, p, hits=1, area=1, extra=None):
+        """extra: another part of a use that already counted as a hit for everything that waits for one."""
+        self.deal(skill, p, hits, area, (extra or {}).get("area"))
         if not p["hit"]: return
         if self.boss and self.t >= self.stunned:   # no buildup while it is down, and a higher threshold for a while after
             hard = 1 + self.rule["stun_harder"] * max(0, 1 - (self.t - self.last_stun) / self.rule["stun_recovery"]); self.bars["stun"] += p["stun"] * hits / hard; self.bars["freeze"] += p.get("FreezeBuildupAvg", 0) * hits
         if self.loop.get("ailments", True):
             for a in AILMENTS:
                 if p.get(a + "DPS") and p.get(a + "Duration"): self.dots[a, skill] = (self.t + p[a + "Duration"], p[a + "DPS"])
-        self.event("hit", skill)
+        if extra is None: self.event("hit", skill)
         if "crit" in self.k.gives or self.k.auto: self.event("crit", skill) if self.rng.random() < p.get("CritChance", 0) / 100 else None
         for a in ("Ignite", "Shock"):
             if a.lower() in self.k.gives and self.rng.random() < p.get(a + "Chance", 0) / 100: self.event(a.lower(), skill)
         if self.bars["freeze"] >= 100: self.bars["freeze"] = 0; self.event("freeze", skill)
         if self.boss and self.t >= self.stunned and self.bars["stun"] >= 100: self.stun(skill)
 
-    def deal(self, skill, p, hits, area): self.damage += p["hit"] * hits
+    def deal(self, skill, p, hits, area, shape=None): self.damage += p["hit"] * hits
 
     def stun(self, skill):
         self.bars["stun"] = 0; self.last_stun = self.t; self.stunned = self.t + self.loop.get("stun_seconds", 2); self.event("stun", skill)
@@ -264,20 +269,27 @@ class Fight:
             if x.get("lines") or x.get("pob"): once.append((f"{skill} with {c}", tuple(RU.fill(l, {**sc, "spent": n}) for l in x.get("lines", [])), tuple(sorted((a, n if b == "spent" else b) for a, b in x.get("pob", {}).items()))))
         if not name and r.get("part"): x = next((x for x in r["part"] if not x.get("if") or self.is_(x["if"])), {}); name, area = x.get("name"), RU.value(x.get("area", 1), sc)
         if not name and k.combo.get(skill): name, h = k.combo[skill][i % len(k.combo[skill])]; hits *= h
-        p = k.part(self, skill, name, once)
+        p = k.part(self, skill, name or k.lead.get(skill), once); base = k.part(self, skill, None, once) if p.get("follows") else p   # what comes along costs and takes what the use itself does
+        extra = [x for x in r.get("extra", []) if x["when"] == "use" and (not x.get("if") or self.is_(x["if"]))]
         if not free:
-            if not self.pay(p.get("ManaCost") or (p.get("ManaPerSecondCost", 0) / p["Speed"] if p.get("Speed") else 0), p.get("LifeCost", 0), skill): return
+            if not self.pay(base.get("ManaCost") or (base.get("ManaPerSecondCost", 0) / base["Speed"] if base.get("Speed") else 0), base.get("LifeCost", 0), skill): return
             self.ws = 1 if g["set1"] else 2
         spent = {c: self.take(c, n) for c, n in plan.items()}; b = r.get("buff"); start = b and not b.get("always") and (not b.get("if_spent") or spent.get(b["if_spent"]))
         if not free:
-            const = p["const"].get("skill_minimum_use_time_ms"); self.advance(RU.value(r["time"], {**sc, **p}) if "time" in r else const / 1000 if const and p.get("Cooldown") else min(1 / p["Speed"] if p.get("Speed") else 9, g.get("castTime") or .5) if p.get("Cooldown") else 1 / p["Speed"] if p.get("Speed") else 0.1)
+            const = base["const"].get("skill_minimum_use_time_ms"); self.advance(RU.value(r["time"], {**sc, **base}) if "time" in r else const / 1000 if const and base.get("Cooldown") else 1 / base["CastRate"] if base.get("Cooldown") and base.get("CastRate") else min(1 / base["Speed"] if base.get("Speed") else 9, g.get("castTime") or .5) if base.get("Cooldown") else 1 / base["Speed"] if base.get("Speed") else 0.1)
         last = r.get("lasts")
         if not last or last.get("hit_too"): self.hit(skill, p, hits, area)
+        for x in extra:
+            if RU.value(x.get("chance", 1), sc) >= 1 or self.rng.random() < RU.value(x["chance"], sc): e = k.part(self, skill, x["part"], once); self.hit(skill, e, RU.value(x.get("hits", 1), {**sc, **e, **e["const"], "spent": sum(spent.values())}), 1, x)
+        for b_, L in list(self.left.items()):   # a buff for the next few attacks
+            if b_ in self.mods and self.suits(L[1], L[2], skill) and skill != L[2]:
+                L[0] -= 1
+                if L[0] <= 0: self.buffs[b_] = self.t; self.mods.pop(b_); self.left.pop(b_); self.event("end", b_)
         if last:
             v = {**sc, **p}; what = last.get("damage", "TotalDPS"); self.things = [x for x in self.things if x["skill"] != skill] + ([x for x in self.things if x["skill"] == skill] + [dict(skill=skill, p=p, until=self.t + RU.value(last["seconds"], v), dps=p["hit"] * hits * RU.value(last["rate"], v) if "rate" in last else p.get(what, 0))])[-max(1, int(RU.value(last.get("limit", 1), v))):]
         if start:
             n = spent.get(b.get("per"), 1) if b.get("per") else 1; self.mod(skill, b, n, RU.value(b.get("seconds", "Duration"), {**sc, **p}) * n * (longer(g) if b.get("longer") else 1))
-        if p.get("Cooldown") and not free: self.cool[skill] = [x for x in self.cool.get(skill, []) if x > self.t] ; self.cool[skill].append(max([self.t, *self.cool[skill]]) + p["Cooldown"])
+        if base.get("Cooldown") and not free: self.cool[skill] = [x for x in self.cool.get(skill, []) if x > self.t] ; self.cool[skill].append(max([self.t, *self.cool[skill]]) + base["Cooldown"])
         self.event("use", skill, spent)
         if r.get("stuns_primed") and self.primed(): self.stun(skill)
         if free: self.ws = ws

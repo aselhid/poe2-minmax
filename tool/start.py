@@ -40,12 +40,18 @@ def survey(t, xml, level, sets):
 
 
 def suggest(S):
-    """(boss skill, pack skill): the most damage with the first part of each skill, and for packs only skills that reach several enemies."""
-    hot = [g for g in S if g["parts"] and g["parts"][0]["boss"] > 0]
+    """((boss skill, part), (pack skill, part)): the most damage with the first part of each skill that does any, and for packs only skills that reach several enemies."""
+    hot = [g for g in S if any(p["boss"] > 0 for p in g["parts"])]
     if not hot: return None, None
+    dmg = lambda g, k: g["parts"][lead(g)][k]; which = lambda g: (g["gem"], g["parts"][lead(g)]["part"] if lead(g) else None)
     hot = [g for g in hot if not g.get("basic")] or hot   # the plain attack every weapon grants is no build
-    boss = max(hot, key=lambda g: g["parts"][0]["boss"]); wide = [g for g in hot if g["area"] or g["parts"][0]["minion"]] or hot
-    return boss["gem"], max(wide, key=lambda g: g["parts"][0]["pack"])["gem"]
+    boss = max(hot, key=lambda g: dmg(g, "boss")); wide = [g for g in hot if g["area"] or dmg(g, "minion")] or hot
+    return which(boss), which(max(wide, key=lambda g: dmg(g, "pack")))
+
+
+def lead(g):
+    """The part that stands for the skill: the first, unless that does no damage, such as throwing a trap."""
+    return next((k for k, p in enumerate(g["parts"]) if p.get("boss", 0) > 0), 0)
 
 
 # ---------------------------------------------------------------- writing the profile
@@ -67,7 +73,7 @@ def set_lines(sets): return ["[changes]"] + [f"{q(n)} = {{ weapon_set = {k} }}" 
 def pick(S, want):
     """(gem, part) from "Spark" or "Spark/Cold-Infused"."""
     gem, _, part = want.partition("/"); g = next((g for g in S if g["gem"].lower() == gem.strip().lower()), None) or M.die(f"the build has no skill called '{gem.strip()}'. There are: " + ", ".join(g["gem"] for g in S))
-    if not part: return g["gem"], None
+    if not part: return g["gem"], g["parts"][lead(g)]["part"] if lead(g) else None
     p = next((p["part"] for p in g["parts"] if (p["part"] or "").lower() == part.strip().lower()), None) or M.die(f"{g['gem']} has no part called '{part.strip()}'. There are: " + ", ".join(p["part"] or "?" for p in g["parts"]))
     return g["gem"], p
 
@@ -86,7 +92,7 @@ def begin(a, t, name):
     if not i["groups"]: M.die("this build has no skills. In Path of Building, import the character with its skills and copy the code again")
     d = paths.home(name or paths.tidy(a.name or title)); again = (d / "build.xml").exists(); d.mkdir(parents=True, exist_ok=True); before = (d / "build.xml").read_text() if again else None
     if again and before != xml: (d / "old").mkdir(exist_ok=True); shutil.copy(d / "build.xml", d / "old" / f"{time.strftime('%Y%m%d-%H%M%S')}.xml")
-    sets, guess = weapon_sets(t, xml, level); S = survey(t, xml, level, sets); boss, pack = suggest(S)
+    sets, guess = weapon_sets(t, xml, level); S = survey(t, xml, level, sets); bp, pp = suggest(S); boss, pack = (x and x[0] + (f"/{x[1]}" if x[1] else "") for x in (bp, pp))
     (d / "build.xml").write_text(xml); (d / "as-exported.xml").write_text(exact); paths.use(d.name)
     if not (d / "character.toml").exists(): (d / "character.toml").write_text((paths.TEMPLATES / "character.toml").read_text().replace("@TODAY@", str(datetime.date.today())))
     print(f"Character '{d.name}': level {level} {title}" + (", updated" if again else ", new"))
@@ -103,7 +109,7 @@ def begin(a, t, name):
         if missing: print(f"\nYour goals use {', '.join(missing)}, which is no longer in the build. Choose again: ./minmax goals --boss \"{boss}\" --pack \"{pack}\"")
         return
     x = (paths.TEMPLATES / "profile.toml").read_text().replace("@LEVEL@", str(level)).replace("@HIGHER@", str(min(level + 10, 85)))
-    P.write_text(block(block(x, "goals", goal_lines((boss, None), (pack, None))), "sets", set_lines(sets)))
+    P.write_text(block(block(x, "goals", goal_lines(bp, pp)), "sets", set_lines(sets)))
     print(f"\nGoals, half each: {boss} for bosses, {pack} for packs. This is a guess from the damage above, so ask the player.\nTo change them: ./minmax goals --boss \"{boss}\" --pack \"{pack}\" --boss-weight 50\nThen: ./minmax next --points 5")
 
 

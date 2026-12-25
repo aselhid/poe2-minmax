@@ -18,10 +18,12 @@ class Text(unittest.TestCase):
 
 
 class Goals(unittest.TestCase):
-    def test_most_damage_for_bosses_and_area_for_packs(self): self.assertEqual(start.suggest([skill("Snipe", 300), skill("Lightning Arrow", 100, 120, area=True)]), ("Snipe", "Lightning Arrow"))
-    def test_a_plain_attack_is_not_a_goal(self): self.assertEqual(start.suggest([skill("Bow Shot", 180, basic=True), skill("Lightning Arrow", 120, area=True)]), ("Lightning Arrow", "Lightning Arrow"))
-    def test_only_a_plain_attack(self): self.assertEqual(start.suggest([skill("Bow Shot", 180, basic=True)]), ("Bow Shot", "Bow Shot"))
-    def test_only_minions(self): self.assertEqual(start.suggest([skill("Skeletal Arsonist", 12, minion=True)]), ("Skeletal Arsonist", "Skeletal Arsonist"))
+    def test_most_damage_for_bosses_and_area_for_packs(self): self.assertEqual(start.suggest([skill("Snipe", 300), skill("Lightning Arrow", 100, 120, area=True)]), (("Snipe", None), ("Lightning Arrow", None)))
+    def test_a_plain_attack_is_not_a_goal(self): self.assertEqual(start.suggest([skill("Bow Shot", 180, basic=True), skill("Lightning Arrow", 120, area=True)]), (("Lightning Arrow", None), ("Lightning Arrow", None)))
+    def test_only_a_plain_attack(self): self.assertEqual(start.suggest([skill("Bow Shot", 180, basic=True)]), (("Bow Shot", None), ("Bow Shot", None)))
+    def test_only_minions(self): self.assertEqual(start.suggest([skill("Skeletal Arsonist", 12, minion=True)]), (("Skeletal Arsonist", None), ("Skeletal Arsonist", None)))
+    def test_a_trap_counts_with_what_it_sets_off(self):
+        trap = dict(gem="Null Trap", area=True, parts=[dict(part="Throw", boss=0, pack=0, minion=False), dict(part="Null Trap", boss=50, pack=60, minion=False)]); self.assertEqual(start.suggest([trap]), (("Null Trap", "Null Trap"), ("Null Trap", "Null Trap"))); self.assertEqual(start.pick([trap], "null trap"), ("Null Trap", "Null Trap"))
     def test_no_damage(self): self.assertEqual(start.suggest([skill("Frost Bomb", 0)]), (None, None))
     def test_part_by_name(self):
         S = [dict(gem="Spark", parts=[dict(part="Base"), dict(part="Cold-Infused")])]

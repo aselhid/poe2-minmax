@@ -98,26 +98,54 @@ local function applyConfig(cfg)
 	for k, v in pairs(cfg or {}) do if v == 0 and COUNT[k] then COUNT[k](0, tab.modList, tab.enemyModList, build) end end
 end
 
+-- Every part of a gem. Crossbow bolts, traps and what a skill triggers are hidden skills behind the gem, each with parts of its own.
+-- follows = it comes along with a use of the gem and takes no time itself. main = where PoB has it in the list of the gem's skills
+local function labelled(gd)
+	local ge, L, seen, bolts = gd.grantedEffect, {}, {}, gd.grantedEffect.skillTypes[SkillType.CrossbowAmmoSkill]
+	local E = { ge }
+	for _, e in ipairs(gd.additionalGrantedEffects or {}) do if not e.support and e.statSets and e.skillTypes and e.skillTypes[SkillType.Damage] then E[#E + 1] = e end end
+	if bolts and #E > 1 then table.remove(E, 1) end -- loading the bolts does nothing by itself
+	for i, e in ipairs(E) do for ix, set in ipairs(e.statSets) do
+		local n = set.label
+		if seen[n] then n = e.name .. ": " .. n end
+		seen[n] = true
+		L[#L + 1] = { label = n, effect = e, ix = ix, set = set, follows = i > 1 }
+	end end
+	return L, #E > 1 or bolts
+end
+local ORDER = setmetatable({}, { __mode = "k" })
+local function partsOf(g, gi)
+	local gd = g.gemList[1].gemData
+	local L, hidden = labelled(gd)
+	if hidden and not ORDER[g] then
+		build.mainSocketGroup = gi; frame(); ORDER[g] = {}
+		for i, s in ipairs(g.displaySkillList or {}) do local id = s.activeEffect.grantedEffect.id; ORDER[g][id] = ORDER[g][id] or i end
+	end
+	local R = {}
+	for _, p in ipairs(L) do p.main = not hidden and 1 or ORDER[g][p.effect.id]; if p.main then R[#R + 1] = p end end
+	return R
+end
+local function choose(g, gi, p)
+	g.gemList[1].statSet = { [p.effect.id] = p.ix }; g.mainActiveSkill = p.main; build.mainSocketGroup = gi
+end
+
 -- Turns a skill from the profile into the list of PoB calculations it needs.
 local function resolveSkill(s)
 	local g, gi = findGroup(s.gem)
 	if not g then error("the build has no skill called " .. s.gem, 0) end
-	local a, parts = g.gemList[1], {}
-	local ge = a.gemData.grantedEffect
+	local all, parts, led = partsOf(g, gi), {}, false
 	for _, p in ipairs(s.parts) do
-		local ix
-		if not p.part then ix = 1 end
-		for i, set in ipairs(ge.statSets) do if set.label == p.part then ix = i end end
-		if not ix then error(s.gem .. " has no part called " .. tostring(p.part), 0) end
-		parts[#parts + 1] = { ix = ix, uses = p.uses or 1, hits = p.hits or 1, repeatWith = p.repeat_with }
+		local of
+		if not p.part then of = all[1] end
+		for _, x in ipairs(all) do if x.label == p.part then of = x end end
+		if not of then error(s.gem .. " has no part called " .. tostring(p.part), 0) end
+		parts[#parts + 1] = { of = of, uses = p.uses or 1, hits = p.hits or 1, repeatWith = p.repeat_with }
+		led = led or not of.follows
 	end
-	return { gi = gi, g = g, gem = a, effect = ge.id, parts = parts }
+	if not led then table.insert(parts, 1, { of = all[1], uses = 1, hits = 0 }) end -- what comes along takes as long as the use that caused it
+	return { gi = gi, g = g, gem = g.gemList[1], parts = parts }
 end
-
-local function select_(sk, part)
-	sk.gem.statSet = { [sk.effect] = part.ix }
-	build.mainSocketGroup = sk.gi
-end
+local function select_(sk, part) choose(sk.g, sk.gi, part.of) end
 local KEEP = { "TotalEHP", "Life", "EnergyShield", "Mana", "ManaRegenRecovery", "LifeRegenRecovery", "SpiritUnreserved", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
 	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "HitChance", "EffectiveMovementSpeedMod", "PhysicalMaximumHitTaken", "CharmLimit" }
 
@@ -127,11 +155,25 @@ local function everything(o, count)
 	return (o.CombinedDPS or 0) + (m and (m.CombinedDPS or m.TotalDPS or 0) or 0) * math.max(count or 1, 1)
 end
 
+-- For some skills PoB adds up damage per hit instead of per second. Turned into per second here, so skills can be compared
+local WRAPPED
+local function perSecond()
+	local calcs = build.calcsTab.calcs
+	if WRAPPED == calcs then return end
+	WRAPPED = calcs
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		local o = actor.output
+		if skill.skillData.showAverage and o.CombinedDPS then o.CombinedDPS = o.CombinedDPS * (o.Speed or 0) + (o.TotalDotDPS or 0) end
+	end
+end
+
 -- Scores a list of overrides. Every number comes from PoB's calculator.
 -- fast = PoB's own shortcut for passive changes: it reuses the skill list, so passives that add gem levels
 -- can be misjudged. Only used to scan single passives, never for a number that is reported.
 local function score(ovs, sk, stats, fast, wear)
-	local R, dmg, time, stun, all, keep = {}, {}, {}, {}, {}, sk.gem.statSet
+	local R, dmg, time, stun, all, keep, main = {}, {}, {}, {}, {}, sk.gem.statSet, sk.g.mainActiveSkill
 	for i = 1, #ovs do R[i], dmg[i], time[i], stun[i], all[i] = {}, 0, 0, 0, 0 end
 	for pi, p in ipairs(sk.parts) do
 		select_(sk, p)
@@ -149,13 +191,13 @@ local function score(ovs, sk, stats, fast, wear)
 			else
 				dmg[i] = dmg[i] + uses * p.hits * (o.AverageDamage or 0)
 				stun[i] = stun[i] + uses * p.hits * (o.HeavyStunBuildupAvg or 0) * (o.HitChance or 100) / 100
-				time[i] = time[i] + uses / math.max(o.Speed or 0, 1e-6)
+				if not p.of.follows then time[i] = time[i] + uses / math.max(o.Speed or 0, 1e-6) end
 			end
 			if want then for _, k in ipairs(KEEP) do R[i][k] = o[k] or 0 end end
 		end
 	end
 	for i = 1, #ovs do R[i].dps = dmg[i] / time[i]; R[i].all = all[i] / time[i]; R[i].stun = stun[i] / time[i] end
-	sk.gem.statSet = keep
+	sk.gem.statSet, sk.g.mainActiveSkill = keep, main
 	return R
 end
 
@@ -244,6 +286,7 @@ function OPS.setup(r)
 	ST = { key = r.key }
 	attrNodes, modeNodes, jewelNodes = {}, {}, {}
 	loadBuildFromXML(r.xml, "build")
+	perSecond()
 	ST.fight = { input = copyTable(build.configTab.input), placeholder = copyTable(build.configTab.placeholder) } -- as saved in the build
 	applyConfig(r.config)
 	applyItems(r.items)
@@ -364,7 +407,7 @@ function OPS.score_supports(r) -- r.sets = list of support name lists for r.gem
 	return R
 end
 
-local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "LifeCost", "LifePerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "StoredUses", "HeavyStunBuildupAvg", "FreezeBuildupAvg",
+local FEW = { "AverageDamage", "TotalDPS", "Speed", "HitChance", "ManaCost", "ManaPerSecondCost", "LifeCost", "LifePerSecondCost", "RageCost", "Duration", "DurationMod", "Cooldown", "StoredUses", "CastRate", "HeavyStunBuildupAvg", "FreezeBuildupAvg",
 	"Mana", "ManaRegenRecovery", "Life", "LifeRegenRecovery", "EnergyShield", "MaximumRage", "RageRegenRecovery", "PowerChargesMax", "PowerChargesDuration", "FrenzyChargesMax", "FrenzyChargesDuration", "EnduranceChargesMax", "EnduranceChargesDuration",
 	"CritChance", "CritMultiplier", "AreaOfEffectRadius", "AreaOfEffectMod", "ChainMax", "PierceCount", "ForkCountMax", "ProjectileCount", "TotalDot", "TotemPlacementTime", "ActiveTotemLimit",
 	"IgniteDPS", "IgniteDuration", "IgniteChance", "BleedDPS", "BleedDuration", "PoisonDPS", "PoisonDuration", "ShockChance", "EnergyShieldRegenRecovery" }
@@ -379,12 +422,12 @@ local function statsOf(gd, ge, set, level, quality)
 	end
 	take(set, level)
 	for _, q in ipairs(ge.qualityStats or {}) do k[q[1]] = (k[q[1]] or 0) + math.floor(q[2] * (quality or 0)) end
-	for _, e in ipairs(gd and gd.additionalGrantedEffects or {}) do
+	for _, e in ipairs(gd and gd.grantedEffectList or {}) do if e ~= ge then
 		local own = k; k = {}
 		for _, st in ipairs(e.statSets or {}) do take(st, level) end
 		for _, q in ipairs(e.qualityStats or {}) do k[q[1]] = (k[q[1]] or 0) + math.floor(q[2] * (quality or 0)) end
 		for n, v in pairs(own) do k[n] = v end
-	end
+	end end
 	return k
 end
 
@@ -398,29 +441,30 @@ function OPS.resources(r)
 		local own = g.set1 == false and "2" or g.set2 == false and "1"
 		local pool = own and not P[own] or not own and not either
 		if g.enabled and a and a.gemData and not a.gemData.grantedEffect.support and (not only or only[a.nameSpec] or pool) then
-			local ge, parts, sup, names, keep, T = a.gemData.grantedEffect, {}, {}, {}, a.statSet, a.gemData.grantedEffect.skillTypes
+			local ge, parts, sup, names, keep, main, T = a.gemData.grantedEffect, {}, {}, {}, a.statSet, g.mainActiveSkill, a.gemData.grantedEffect.skillTypes
 			for j = 2, #g.gemList do
 				names[#names + 1] = g.gemList[j].nameSpec
 				local e = g.gemList[j].gemData and g.gemList[j].gemData.grantedEffect
 				for _, set in ipairs(e and e.statSets or {}) do for n, v in pairs(statsOf(nil, e, set, g.gemList[j].level or 1, g.gemList[j].quality)) do sup[n] = (sup[n] or 0) + v end end
 			end
-			for ix, set in ipairs(ge.statSets) do
-				a.statSet = { [ge.id] = ix }; build.mainSocketGroup = gi
+			for _, x in ipairs(partsOf(g, gi)) do
+				choose(g, gi, x)
 				local calc, o = build.calcsTab.calcs.getMiscCalculator(build)
 				if next(ov) then o = calc(ov, false, nil, true) end
-				local p = { part = set.label }
+				local p = { part = x.label, follows = x.follows or nil }
 				for _, n in ipairs(FEW) do if type(o[n]) == "number" and o[n] == o[n] and math.abs(o[n]) < 1e300 then p[n] = o[n] end end
-				p.const = statsOf(a.gemData, ge, set, a.level, a.quality)
+				p.CastRate = p.CastRate or o.MainHand and o.MainHand.CastRate
+				p.const = statsOf(a.gemData, x.effect, x.set, a.level, a.quality)
 				if o.Minion then p.minion = everything({ Minion = o.Minion }, a.count) end
 				-- PoB leaves out that attack speed also raises the cost of a channelled attack, so pass on how much faster than the bare weapon this is
 				local w = build.itemsTab.items[build.itemsTab.slots[g.set1 == false and "Weapon 1 Swap" or "Weapon 1"].selItemId]
 				local aps = w and w.weaponData and w.weaponData[1] and w.weaponData[1].AttackRate
-				local asm = ge.levels[a.level] and ge.levels[a.level].attackSpeedMultiplier or 0
+				local asm = x.effect.levels[a.level] and x.effect.levels[a.level].attackSpeedMultiplier or 0
 				if aps and o.Speed then p.speedMod = o.Speed / (aps * (1 + asm / 100)) end
 				parts[#parts + 1] = p
 				if own then P[own] = P[own] or p else either = either or p end
 			end
-			a.statSet = keep
+			a.statSet, g.mainActiveSkill = keep, main
 			if not only or only[a.nameSpec] then
 				S[a.nameSpec] = { level = a.level, parts = parts, supports = sup, names = names, castTime = ge.castTime, melee = T[SkillType.Melee] or false, attack = T[SkillType.Attack] or false, area = (T[SkillType.Area] or false),
 					projectile = T[SkillType.Projectile] or false, set1 = g.set1 ~= false, set2 = g.set2 ~= false }
@@ -455,7 +499,8 @@ function OPS.facts(r) -- everything PoB knows about some skills, to write rules 
 		if e then
 			local types, sets, lv = {}, {}, r.level or gd and gd.naturalMaxLevel or 20
 			for k, v in pairs(SkillType) do if e.skillTypes and e.skillTypes[v] then types[#types + 1] = k end end; table.sort(types)
-			for ix, st in ipairs(e.statSets or {}) do sets[ix] = { label = st.label, stats = statsOf(gd, e, st, lv, 0) } end
+			for ix, x in ipairs(gd and not e.support and labelled(gd) or {}) do sets[ix] = { label = x.label, follows = x.follows, stats = statsOf(gd, x.effect, x.set, lv, 0) } end
+			if #sets == 0 then for ix, st in ipairs(e.statSets or {}) do sets[ix] = { label = st.label, stats = statsOf(gd, e, st, lv, 0) } end end
 			L[i] = { name = name, description = e.description or "", types = types, sets = sets, support = e.support or false }
 		end
 	end
@@ -476,13 +521,15 @@ function OPS.overview()
 	for gi, g in ipairs(groups()) do
 		local a = g.gemList[1]
 		if g.enabled and a and a.gemData and not a.gemData.grantedEffect.support then
-			local ge, keep, parts, T = a.gemData.grantedEffect, a.statSet, {}, a.gemData.grantedEffect.skillTypes
-			for ix, set in ipairs(ge.statSets) do
-				a.statSet = { [ge.id] = ix }; build.mainSocketGroup = gi
+			local keep, main, parts, T, rate = a.statSet, g.mainActiveSkill, {}, a.gemData.grantedEffect.skillTypes, 0
+			for ix, x in ipairs(partsOf(g, gi)) do
+				choose(g, gi, x)
 				local _, o = build.calcsTab.calcs.getMiscCalculator(build)
-				parts[ix] = { part = set.label, all = everything(o, a.count), hit = o.TotalDPS or 0, minion = o.Minion and (o.Minion.CombinedDPS or 0) or nil }
+				if not x.follows then rate = o.Speed or 0 end
+				local per = x.follows and rate / math.max(o.Speed or 0, 1e-6) or 1 -- once per use of the gem
+				parts[ix] = { part = x.label, all = everything(o, a.count) * per, hit = (o.TotalDPS or 0) * per, minion = o.Minion and (o.Minion.CombinedDPS or 0) or nil }
 			end
-			a.statSet = keep
+			a.statSet, g.mainActiveSkill = keep, main
 			L[#L + 1] = { gem = a.nameSpec, level = a.level, set1 = g.set1 ~= false, set2 = g.set2 ~= false, parts = parts,
 				basic = (a.gemId or a.gemData.id or ""):find("PlayerDefault") and true or a.nameSpec == "Parry" or a.nameSpec == "Spear Throw",
 				area = (T[SkillType.Area] or T[SkillType.Projectile] or T[SkillType.Chains]) and true or false }
@@ -507,7 +554,7 @@ function OPS.info() -- what is in the build
 		local s = {}
 		for j = 2, #g.gemList do s[#s + 1] = g.gemList[j].nameSpec end
 		local a, parts = g.gemList[1], {}
-		if a then for _, set in ipairs(a.gemData and a.gemData.grantedEffect.statSets or {}) do parts[#parts + 1] = set.label end
+		if a then for _, x in ipairs(a.gemData and not a.gemData.grantedEffect.support and labelled(a.gemData) or {}) do parts[#parts + 1] = x.label end
 			G[#G + 1] = { gem = a.nameSpec, level = a.level, quality = a.quality, supports = s, parts = parts, enabled = g.enabled } end
 	end
 	return { class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName, level = build.characterLevel, groups = G }
