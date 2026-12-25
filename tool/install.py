@@ -38,6 +38,7 @@ def get_pob(say):
     if not (d / ".git").exists(): d.mkdir(parents=True, exist_ok=True); run("git", "init", "-q", d)
     g("config", "core.autocrlf", "false"); g("config", "core.longpaths", "true"); g("config", "advice.detachedHead", "false")
     if "origin" not in g("remote").split(): g("remote", "add", "origin", POB_URL)
+    g("remote", "set-url", "origin", POB_URL)
     g("config", "remote.origin.promisor", "true"); g("config", "remote.origin.partialclonefilter", "blob:none"); g("config", "core.sparseCheckout", "true"); g("config", "core.sparseCheckoutCone", "false")
     (d / ".git/info").mkdir(exist_ok=True); (d / ".git/info/sparse-checkout").write_text("\n".join(SPARSE) + "\n", "utf-8", newline="\n")
     g("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", PINS["pob"]); g("checkout", "-q", "--force", "--detach", PINS["pob"])
@@ -78,10 +79,18 @@ def works():
 
 def ensure(say=lambda x: print(x + " ...", file=sys.stderr, flush=True)):
     if pob_ready() and luajit_ready(): return False
+    lock = paths.ROOT / "vendor/setup.lock"; lock.parent.mkdir(exist_ok=True); t = time.time()
+    while True:   # one download at a time, also when several commands start together
+        try: lock.mkdir(); break
+        except FileExistsError:
+            if pob_ready() and luajit_ready(): return True
+            if time.time() - t > 600: raise SystemExit("error: another setup seems to be stuck. If none is running, delete vendor/setup.lock and try again")
+            time.sleep(.5)
     try:
         if not pob_ready(): get_pob(say)
         if not luajit_ready(): get_luajit(say)
     except RuntimeError as e: raise SystemExit(f"error: setup stopped. {e}")
+    finally: lock.rmdir()
     return True
 
 

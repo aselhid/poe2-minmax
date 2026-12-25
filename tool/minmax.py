@@ -181,6 +181,8 @@ class Tool:
         self.cache.put(list(new.items()))
         return [new[k] if r is None else r for k, r in zip(keys, res)]
 
+    def close(self): self.pool.close(); self.cache.db.close()
+
     def footer(self):
         n = self.cache.hits + self.cache.misses
         print(f"\n{time.time() - self.t0:.1f}s, {self.cache.misses} new PoB answers, {self.cache.hits} of {n} from cache")
@@ -243,6 +245,11 @@ class Profile:
         L = [self.asks(**r) for r in reqs]; n = len(self.goals)
         got = tool.score([x for a in L for x in a], **kw)
         return [self.read(got[i * n:i * n + n]) for i in range(len(L))]
+
+    def wear(self, tool, sets):
+        """Scores sets of gear, each {slot: item text}, on the build as it is. Much faster than loading every item, with the same numbers."""
+        asks = self.asks(None); n = len(asks); got = tool.score([(c, w, sk, st) for w in sets for c, _, sk, st in asks], op="score_sets", field="sets")
+        return [self.read(got[i * n:i * n + n]) for i in range(len(sets))]
 
     def only(self, goal):
         if goal not in self.goals: die(f"no goal '{goal}', only {', '.join(self.goals)}")
@@ -550,247 +557,9 @@ SPEED = "EffectiveMovementSpeedMod"
 low = lambda m, k: min(s[k] for s in m["stats"].values())  # the worse of the two weapon sets
 
 
-class Market:
-    """Ranks the trade pages saved in markets/, one text file per slot."""
-
-    def __init__(self, t, pr, folder, top):
-        import listings
-        self.L, self.t, self.pr, self.dir, self.top, self.g = listings, t, pr, folder, top, pr.p.get("gear", {})
-        g = self.g
-        self.set_xml = t.ask(Context(pr.xml, {}, pr.weapon_sets(pr.xml), {}), "export", clear={})["xml"]   # for the best full set, with the weapon sets in it
-        pr.changes, pr.items = {**pr.weapon_sets(pr.xml), **g.get("changes", {})}, {}
-        self.now, self.rates, self.done = pr.score(t, [dict(item={})])[0], {"exalted": 1.0, **g.get("rates", {})}, {}
-        self.dir.mkdir(parents=True, exist_ok=True); self.proc, self.sets, self.fed = None, None, None
-        for f in listings.FILES:
-            if not (self.dir / f"{f}.txt").exists(): (self.dir / f"{f}.txt").touch()
-
-    def stamps(self):
-        out = {}
-        for f in self.L.FILES:
-            try: s = (self.dir / f"{f}.txt").stat(); out[f] = (s.st_mtime_ns, s.st_size)
-            except FileNotFoundError: out[f] = None  # some editors replace the file while saving
-        return out
-
-    def rank(self, f):
-        slot, title = self.L.FILES[f]; want = self.L.TYPE.get(slot, slot); p = self.dir / f"{f}.txt"
-        text = p.read_text("utf-8", "replace") if p.exists() else ""
-        r = self.done[f] = dict(title=title, slot=slot, limit=self.g.get("limits", {}).get(f), rows=[], notes=[], empty=not text.strip(), when=p.stat().st_mtime if p.exists() else 0)
-        if r["empty"]: return
-        items = self.L.parse(text, lambda L: self.t.ask(None, "lines", lines=L))
-        fit = list({i["text"]: i for i in items if i["type"] == want}.values()); other = sum(i["type"] != want for i in items)
-        if not items: r["notes"].append("I found no items in this file. Copy the whole results page and paste it again.")
-        elif other: r["notes"].append(f"{other} item(s) are for another slot and were skipped.")
-        good, bad = [], 0
-        for i in fit:
-            try: i["pob"] = self.t.ask(None, "item", text=i["text"]); good.append(i)
-            except SystemExit: bad += 1
-        if bad: r["notes"].append(f"{bad} item(s) could not be read.")
-        # a jewel needs a socket, which the tree doesn't have yet, so its stats are added on their own
-        want_ = [dict(item={}, config={"customMods": "\n".join(i["mods"])}) if slot == "Jewel" else dict(item={}, items={slot: i["text"]}) for i in good]
-        for i, m in zip(good, self.pr.score(self.t, want_)): r["rows"].append(self.judge(i, m, slot, r["limit"]))
-        r["rows"].sort(key=lambda x: (bool(x["stop"]), -x["score"]))
-
-    def judge(self, i, m, slot, limit):
-        """stop = reasons not to buy it as it is, so it ranks last. check = worth a look first."""
-        now, g, st, stop, check = self.now, self.g, m["stats"].values(), [], []
-        cost = round(i["price"][0] * self.rates[i["price"][1]], 2) if i["price"] and i["price"][1] in self.rates else None
-        if not i["price"]: stop.append("price not read")
-        elif cost is None: stop.append(f"no rate for {i['price'][1]} in profile.toml")
-        elif limit and cost > limit: stop.append("over your limit")
-        if g.get("instant_only") and not i["instant"]: stop.append("not instant, the seller must be online")
-        for k, v in g.get("attributes", {}).items():
-            if low(m, k) < v: stop.append(f"{k} {low(m, k):.0f}, needs {v}")
-        for k in ATTRS:
-            if k not in g.get("attributes", {}) and any(s[k] < s["Req" + k] for s in st): stop.append(f"not enough {k}")
-        if low(m, "SpiritUnreserved") < 0: stop.append("not enough Spirit")
-        d = 100 * (low(m, SPEED) - low(now, SPEED))
-        if d < -.1: stop.append(f"{d:.0f}% move speed")
-        lv = (i["shown"].get("level") or [i["pob"].get("level") or 0])[0]
-        if lv > g.get("level", 99): stop.append(f"needs level {lv:.0f}")
-        if slot == "Belt":
-            c = re.search(r"Has (\d) Charm Slot", i["text"])
-            if not c: check.append("must have 2 Charm Slots")
-            elif int(c[1]) < 2: stop.append("only 1 Charm Slot")
-        for k, n, have in (("phys", "physical damage", [i["pob"].get("phys_min"), i["pob"].get("phys_max")]), ("aps", "attack speed", [i["pob"].get("aps")])):
-            if k in i["shown"] and all(have) and any(abs(x - y) > max(1.5 if k == "phys" else .02, .02 * x) for x, y in zip(i["shown"][k], have)): check.append(f"maybe misread: the page's {n} doesn't match")
-        if i["unknown"]: check.append("not counted: " + "; ".join(i["unknown"][:3]))
-        diff = [f"{n} {low(m, k) - low(now, k):+.0f}" + ("%" if u else "") for n, k, u in SURV if abs(low(m, k) - low(now, k)) >= .5]
-        if d > .1: diff.append(f"move speed {d:+.0f}%")
-        s = self.pr.worth(m, now) + g.get("ehp_weight", self.pr.tune.get("ehp_weight", .25)) * 100 * math.log(ehp(m) / ehp(now))
-        return dict(i=i, m=m, cost=cost, score=s, stop=stop, check=check, diff=diff)
-
-    # ---- best full set, from engine/loop-optimize.lua
-    def start_set(self):
-        """Runs beside the ranking, because it takes a minute or two. A newer save replaces a run that is still going."""
-        data = (self.dir / "candidates.json").read_text()
-        if data == self.fed or not (ENGINE / "set-run.sh").exists(): return
-        self.stop_set(); self.fed, self.sets = data, None
-        if json.loads(data) == []: return
-        work = CACHE / f"set-{os.getpid()}"; work.mkdir(exist_ok=True); self.work = work
-        (work / "candidates.json").write_text(data)
-        (work / "build.xml").write_text(self.set_xml)
-        w = {dict(laser="laser", wing_stun="wingStun", shred_stun="shredStun", shred="shred", magma="magma").get(k): 100 * g["w"] for k, g in self.pr.goals.items()}; w.pop(None, None)
-        self.runs, cmd = [], []
-        for b in self.g.get("set_budgets", [20]):
-            for seed in (7, 11):  # one search can stop on a worse set, so take the better of two
-                n = f"{b:g}-{seed}"; self.runs.append((b, n))
-                (work / f"config-{n}.json").write_text(json.dumps(dict(candidates="candidates.json", out=f"best-{n}.json", seconds=120, seed=seed, budgets=[b], weights=w, ehpWeight=self.g.get("ehp_weight", .7),
-                    floors=dict(LifeRegenPct=self.g.get("min_regen_pct", self.g.get("life_drain", 0))), start=[self.g["chosen_set"]] if self.g.get("chosen_set") else [], tie=.01, build="build.xml")))
-                cmd.append(f'bash "$RUN" loop-optimize.lua "$WORK/config-{n}.json" > "$WORK/log-{n}.txt" 2>&1 &')
-        env = dict(os.environ, POB_SRC=str(POB / "src"), LUAJIT=str(LUAJIT), LUA_PATH=f"{ENGINE}/?.lua;;", RUN=str(ENGINE / "set-run.sh"), WORK=str(work))
-        self.proc = subprocess.Popen(["bash", "-c", " ".join(cmd) + " wait"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
-    def stop_set(self):
-        if self.proc and self.proc.poll() is None:
-            os.killpg(self.proc.pid, 15); self.proc.wait()
-            for f in self.work.iterdir(): f.unlink()
-            self.work.rmdir()
-        self.proc = None
-
-    def finish_set(self):
-        """Scores each set again with this tool, which also covers the stuns that the set comparison leaves out."""
-        self.proc, best = None, {}
-        for b, n in self.runs:
-            try: r = json.loads((self.work / f"best-{n}.json").read_text())["results"][0]
-            except (OSError, ValueError, LookupError): self.sets = dict(error=f"The set comparison failed, see {self.work / f'log-{n}.txt'}"); return
-            if r.get("picks") and (b not in best or (r["limitsMet"], r["value"]) > (best[b]["limitsMet"], best[b]["value"])): best[b] = r
-        for lo, hi in zip(sorted(best), sorted(best)[1:]):  # a bigger budget can always buy the smaller set
-            if best[lo]["value"] > best[hi]["value"]: best[hi] = {**best[lo], "budget": hi}
-        text = {(c["name"], c["price"], s): c["text"] for c in json.loads(self.fed) for s in c["slots"]}; L = []
-        for r in best.values():
-            same = next((x for x in L if x["r"]["picks"] == r["picks"]), None)
-            if same: same["budgets"].append(r["budget"]); continue
-            m = self.pr.score(self.t, [dict(item={}, items={p["slot"]: text[p["name"], p["price"], p["slot"]] for p in r["picks"]})])[0]
-            L.append(dict(r=r, m=m, budgets=[r["budget"]]))
-        self.sets = dict(list=L)
-        for f in self.work.iterdir(): f.unlink()
-        self.work.rmdir()
-
-    def cash(self, price):
-        """The price as listed, and what it is worth in Exalted when that differs."""
-        if not price: return "?"
-        n, cur = price
-        return f"{n:g} {cur}" + (f" (about {n * self.rates[cur]:.3g} Exalted)" if cur != "exalted" and cur in self.rates else "")
-
-    def listed(self, p, slot):
-        """The listed price of an item in a full set, where p["price"] is already in Exalted."""
-        return next((c["listed"] for c in json.loads(self.fed) if (c["name"], c["price"]) == (p["name"], p["price"]) and slot in c["slots"] and c.get("listed")), [p["price"], "exalted"])
-
-    def seller(self, p):
-        """The account name on the saved page. Only when exactly one listing has this name and price."""
-        want = tuple(self.listed(p, p["slot"]))
-        found = set()
-        for f, (slot, _) in self.L.FILES.items():
-            path = self.dir / f"{f}.txt"
-            if slot != p["slot"] or not path.exists(): continue
-            page = path.read_text("utf-8", "replace")
-            for m in re.finditer(rf"^{re.escape(p['name'])}\n", page, re.M):
-                end = re.compile(r"^(.+#\d+) listed ", re.M).search(page, m.end())
-                if end and self.L.price_of([self.L.clean(l) for l in page[m.end():end.start()].splitlines()]) == want: found.add(end[1])
-        return f"`{found.pop()}`" if len(found) == 1 else "not read, see the page"
-
-    def rate_lines(self):
-        used = {x["i"]["price"][1] for r in self.done.values() for x in r["rows"] if x["i"]["price"]} - {"exalted"}
-        if not used: return []
-        day = self.g.get("rates_date"); known = sorted(used & set(self.rates)); L = []
-        if known: L.append("Prices in other orbs are converted to Exalted: " + ", ".join(f"1 {c} = {self.rates[c]:g}" for c in known) + (f" (rates from {day})" if day else "") + ".")
-        if day and known and (time.time() - time.mktime(day.timetuple())) / 86400 > 3: L.append("**These rates are more than 3 days old.** Update rates and rates_date in profile.toml.")
-        if used - set(self.rates): L.append("No rate yet for: " + ", ".join(sorted(used - set(self.rates))) + ". Those items rank last until you add one to rates in profile.toml.")
-        return [" ".join(L), ""]
-
-    def set_lines(self, cell):
-        if self.proc: return ["## Best full set", "", "Working it out. This part updates by itself in a minute or two.", ""]
-        if not self.sets: return []
-        if "error" in self.sets: return ["## Best full set", "", self.sets["error"], ""]
-        out, title, names, now = [], {v[0]: v[1] for v in self.L.FILES.values()}, self.g.get("columns", {}), self.now
-        base = {(c["name"], c["price"], s): c["text"].split("\n")[2] for c in json.loads(self.fed) for s in c["slots"]}
-        full = lambda p, s: cell(", ".join(v for v in (base.get((p["name"], p["price"], s)), p["name"]) if v))
-        for x in self.sets["list"]:
-            r, m = x["r"], x["m"]
-            out += [f"## Best full set for {' or '.join(f'{b:g}' for b in x['budgets'])} Exalted: costs {r['cost']:g}", "", "| Slot | Buy | Price | If it is gone |", "|---|---|---|---|"]
-            out += [f"| {title.get(p['slot'], p['slot'])} | {full(p, p['slot'])} | {self.cash(self.listed(p, p['slot']))} | {full(p['backup'], p['slot']) + ', ' + self.cash(self.listed(p['backup'], p['slot'])) if p.get('backup') and p['backup']['price'] and p['backup'].get('limitsMet') else 'keep yours' if p.get('backup') and p['backup'].get('limitsMet') else 'ask first, the set depends on it'} |" for p in r["picks"]]
-            pay = {}
-            for p in r["picks"]: n, cur = self.listed(p, p["slot"]); pay[cur] = pay.get(cur, 0) + n
-            if set(pay) - {"exalted"}: out += ["", "To pay: " + ", ".join(f"{n:g} {c}" for c, n in sorted(pay.items(), key=lambda x: x[0] != "exalted")) + ". Sellers want the listed orb. If you don't have it or want to keep yours, swap Exalted for it at the in-game Currency Exchange, which also takes gold."]
-            out += ["", "Match these stats before you pay:", ""]
-            for p in r["picks"]:
-                text = next((c["text"] for c in json.loads(self.fed) if (c["name"], c["price"]) == (p["name"], p["price"]) and p["slot"] in c["slots"]), "")
-                mods = [l for l in text.split("\n")[3:] if not re.match(r"(Quality|Implicits): ", l)]
-                out.append(f"- **{full(p, p['slot'])}** ({title.get(p['slot'], p['slot'])}), {self.cash(self.listed(p, p['slot']))}, seller {self.seller(p)}: {cell('; '.join(mods))}")
-            kept = [title[s] for s in title if s not in {p["slot"] for p in r["picks"]}]
-            if kept: out += ["", "Keep what you wear: " + ", ".join(kept) + "."]
-            out += ["", "Together: " + ", ".join(f"{names.get(k, k)} {gain(m['goal'][k], now['goal'][k])}" for k in self.pr.goals) + f", effective health {gain(ehp(m), ehp(now))}.",
-                    "", "Now and after: " + ", ".join(f"{n} {low(now, k):.0f} to {low(m, k):.0f}" + ("%" if u else "") for n, k, u in SURV) + f", move speed {100 * low(now, SPEED) - 100:+.0f}% to {100 * low(m, SPEED) - 100:+.0f}%.", ""]
-            if self.g.get("life_drain"): out[-1:] = ["", f"With Berserk at full Rage: {min(st['LifeRegenRecovery'] - st['Life'] * self.g['life_drain'] / 100 for st in m['stats'].values()):+.0f} life per second.", ""]
-            warn = [f"{names.get(k, k)} is {gain(m['goal'][k], now['goal'][k])}" for k, g in self.pr.goals.items() if m["goal"][k] < now["goal"][k] * .98] + r.get("warnings", [])
-            if not r["limitsMet"]: warn.append("this set breaks a requirement")
-            if not r.get("finished", True): warn.append("the search ran out of time, so a better set may exist")
-            out += [f"- **Check:** {cell(w)}" for w in warn] + [""]
-        return out
-
-    def write(self):
-        cell = lambda x: str(x).replace("|", "/").replace("\n", " ")
-        cash = lambda i: self.cash(i["price"])
-        names, goals = self.g.get("columns", {}), list(self.pr.goals)
-        out = ["# Market results", "", f"Updated {time.strftime('%H:%M:%S')}. Changes are against what you wear now, one item at a time. Score 0 is no change, higher is better.", ""] + self.rate_lines() + self.set_lines(cell)
-        for f in self.L.FILES:
-            r = self.done.get(f)
-            if not r or r["empty"]: continue
-            old = (time.time() - r["when"]) / 86400
-            out += [f"## {r['title']}" + (f" (up to {r['limit']:g} Exalted)" if r["limit"] else ""), ""]
-            if old > 1: out += [f"You saved this page {old:.0f} day(s) ago, so these may be sold. Copy it again.", ""]
-            if r["rows"]:
-                b = next((x for x in r["rows"] if not x["stop"]), None)
-                best = f"**Best: {cell(b['i']['name'])}, {cash(b['i'])}**" if b and b["score"] > 0 else "**Nothing here is worth buying.** " + ("The best one you can buy is no better than what you wear." if b else "Every item has a problem, see the last column.")
-                out += [best, "", "| | Item | Price | Score | " + " | ".join(names.get(k, k) for k in goals) + " | Effective health | Also changes | Check |", "|" + "---|" * (7 + len(goals))]
-                for n, x in enumerate(r["rows"][:self.top], 1):
-                    i, m = x["i"], x["m"]
-                    out.append("| " + " | ".join([str(n), f"{cell(i['name'])}, {i['base']}", cash(i), f"{x['score']:+.1f}"] + [gain(m["goal"][k], self.now["goal"][k]) for k in goals]
-                               + [gain(ehp(m), ehp(self.now)), cell(", ".join(x["diff"])) or "-", cell("; ".join(["**" + s + "**" for s in x["stop"]] + x["check"])) or "-"]) + " |")
-                if len(r["rows"]) > self.top: out += ["", f"{len(r['rows']) - self.top} more items ranked lower."]
-                out.append("")
-            out += [n + "\n" for n in r["notes"]]
-        left = [f"`{f}.txt`" for f, r in self.done.items() if r["empty"]]
-        if left: out += ["## Still empty", "", ", ".join(left), ""]
-        tmp = CACHE / "results.md.tmp"; tmp.write_text("\n".join(out)); tmp.replace(self.dir / "results.md")
-        C = {}  # the same items for the whole-set comparison (loop-optimize.lua)
-        for r in self.done.values():
-            if r["slot"] == "Jewel": continue   # not part of the full set
-            for x in r["rows"]:
-                C.setdefault(x["i"]["text"], dict(slots=[], name=x["i"]["name"], price=None if self.g.get("instant_only") and not x["i"]["instant"] else x["cost"], listed=x["i"]["price"], text=x["i"]["text"]))["slots"].append(r["slot"])
-        (self.dir / "candidates.json").write_text(json.dumps(list(C.values()), indent=1))
-
-
 def cmd_searches(a, t, pr):
     import character, searches
     character.assume(t, pr); searches.command(a, t, pr)
-
-
-def cmd_market(a, t, pr):
-    import character; character.assume(t, pr)
-    m = Market(t, pr, Path(a.folder).resolve() if a.folder else paths.home() / "markets", a.top)
-    seen, idle = {}, time.time()
-    if not a.once: print(f"Watching {m.dir}\nPaste a results page into the file for its slot and save. The ranking is in results.md. Press Ctrl+C to stop.", flush=True)
-    try:
-        while True:
-            cur = m.stamps(); todo = [f for f in cur if cur[f] != seen.get(f, 0)]
-            if todo:
-                if seen: time.sleep(.4)  # let the editor finish writing
-                cur = m.stamps(); t1 = time.time()
-                for f in todo: m.rank(f)
-                m.write(); m.start_set(); m.write(); seen.update({f: cur[f] for f in todo}); idle = time.time()
-                for f in todo:
-                    r = m.done[f]; ok = [x for x in r["rows"] if not x["stop"]]
-                    if not r["empty"]: print(f"{time.strftime('%H:%M:%S')}  {f}: " + (f"{len(r['rows'])} items, " + (f"best {ok[0]['i']['name']} ({ok[0]['score']:+.1f})" if ok else "none you can buy") if r["rows"] else "") + "".join(" " + n for n in r["notes"]) + f"  [{time.time() - t1:.0f}s]", flush=True)
-            if a.once and m.proc: m.proc.wait()
-            if m.proc and m.proc.poll() is not None:
-                m.finish_set(); m.write(); idle = time.time()
-                print(f"{time.strftime('%H:%M:%S')}  " + (m.sets.get("error") or "best full set: " + "; ".join(f"{' or '.join(f'{b:g}' for b in x['budgets'])} ex: {len(x['r']['picks'])} items for {x['r']['cost']:g}" for x in m.sets["list"])), flush=True)
-            if a.once: break
-            if t.pool.w and time.time() - idle > 60: t.pool.close(); t.pool.w = []  # frees the memory. PoB starts again in 2 seconds
-            time.sleep(1)
-    except KeyboardInterrupt: print("\nStopped.")
-    finally: m.stop_set()
 
 
 def cmd_tree(a, t, pr):
@@ -944,11 +713,12 @@ def main(argv, tool=None):
     c = s.add_parser("lookup", help="gem facts, offline"); c.add_argument("name", nargs="+")
     c = s.add_parser("note", help="save a web lookup so it is never repeated"); c.add_argument("name"); c.add_argument("fact"); c.add_argument("source")
     c = s.add_parser("compare", help="score finished builds next to the one you have"); c.add_argument("builds", nargs="+", help="PoB code or file")
-    c = s.add_parser("market", help="rank the trade pages you saved, again each time you save one"); c.add_argument("--once", action="store_true", help="rank once and stop"); c.add_argument("--top", type=int, default=5); c.add_argument("--folder", help="where the pages are, normally the markets folder of the character")
+    c = s.add_parser("market", help="rank the trade pages you saved, again each time you save one"); c.add_argument("--once", action="store_true", help="rank once and stop"); c.add_argument("--no-set", action="store_true", help="only rank single items, without the best full set"); c.add_argument("--top", type=int, default=5); c.add_argument("--folder", help="where the pages are, normally the markets folder of the character")
     s.add_parser("searches", help="make the trade search links again for the gear you wear now")
     import character as C
     import sim as S
     import hunt as H
+    import market as K
     raw = argparse.RawDescriptionHelpFormatter
     c = s.add_parser("try", help="test items, gems, supports or passives on the character, as 1x, 2x", description=C.HELP, formatter_class=raw); c.add_argument("change", nargs="+"); c.add_argument("--buff", action="append", metavar="NAME", help="with a buff from character.toml running, e.g. \"Savage Fury\""); c.add_argument("--assume", action="append", metavar="IDEA", help="as if this suggested idea was done"); c.add_argument("--no-shock", action="store_true", help="the enemy is not shocked")
     c = s.add_parser("next", help="ranked list of suggested upgrades, and the best next passives"); c.add_argument("--points", type=int, help="also plan this many passive points"); c.add_argument("--set", type=int, choices=(1, 2), help="weapon set points instead of normal ones"); c.add_argument("--with-stun", action="store_true", help="rank on all goals. Without it, on damage only")
@@ -963,9 +733,9 @@ def main(argv, tool=None):
     install.ensure(); t = tool or Tool(a)
     pr = None if a.cmd in ST.BEFORE else Profile(paths.home() / "profile.toml")
     if pr and a.cmd != "test": C.use(t, pr)
-    (globals().get("cmd_" + a.cmd) or getattr(C, "cmd_" + a.cmd, None) or getattr(S, "cmd_" + a.cmd, None) or getattr(H, "cmd_" + a.cmd, None) or getattr(ST, "cmd_" + a.cmd))(a, t, pr)
+    (globals().get("cmd_" + a.cmd) or getattr(C, "cmd_" + a.cmd, None) or getattr(S, "cmd_" + a.cmd, None) or getattr(H, "cmd_" + a.cmd, None) or getattr(K, "cmd_" + a.cmd, None) or getattr(ST, "cmd_" + a.cmd))(a, t, pr)
     t.footer()
-    if not tool: t.pool.close()
+    if not tool: t.close()
 
 
 if __name__ == "__main__":

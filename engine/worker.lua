@@ -119,7 +119,7 @@ local function select_(sk, part)
 	build.mainSocketGroup = sk.gi
 end
 local KEEP = { "TotalEHP", "Life", "EnergyShield", "Mana", "ManaRegenRecovery", "LifeRegenRecovery", "SpiritUnreserved", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
-	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "HitChance", "EffectiveMovementSpeedMod", "PhysicalMaximumHitTaken" }
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "HitChance", "EffectiveMovementSpeedMod", "PhysicalMaximumHitTaken", "CharmLimit" }
 
 -- Hits, ailments and other damage over time per second, plus the minions of the skill
 local function everything(o, count)
@@ -130,7 +130,7 @@ end
 -- Scores a list of overrides. Every number comes from PoB's calculator.
 -- fast = PoB's own shortcut for passive changes: it reuses the skill list, so passives that add gem levels
 -- can be misjudged. Only used to scan single passives, never for a number that is reported.
-local function score(ovs, sk, stats, fast)
+local function score(ovs, sk, stats, fast, wear)
 	local R, dmg, time, stun, all, keep = {}, {}, {}, {}, {}, sk.gem.statSet
 	for i = 1, #ovs do R[i], dmg[i], time[i], stun[i], all[i] = {}, 0, 0, 0, 0 end
 	for pi, p in ipairs(sk.parts) do
@@ -141,7 +141,8 @@ local function score(ovs, sk, stats, fast)
 		local want = stats and pi == 1
 		for i, ov in ipairs(ovs) do
 			local o = baseOut
-			if next(ov) then o = calc(ov, false, fast and { skills = true, skipEHP = not want } or nil, not want) end
+			if wear then wear(ov); o = calc({}, false, nil, not want)
+			elseif next(ov) then o = calc(ov, false, fast and { skills = true, skipEHP = not want } or nil, not want) end
 			local per = everything(o, sk.gem.count)
 			if #sk.parts == 1 then all[i] = per else all[i] = all[i] + uses * p.hits * per / math.max(o.Speed or 0, 1e-6) end
 			if #sk.parts == 1 then dmg[i], time[i], stun[i] = o.TotalDPS or 0, 1, p.hits * (o.HeavyStunBuildupAvg or 0)
@@ -260,6 +261,28 @@ function OPS.score(r)
 	local ovs = {}
 	for i, t in ipairs(r.trees) do ovs[i] = treeOverride(t ~= json.null and t.nodes and t or nil) end
 	return score(ovs, resolveSkill(r.skill), r.stats, r.fast)
+end
+-- Whole sets of gear on the loaded build. A set is {[slot] = item text}. Slots that aren't named keep what is worn, and "" empties one.
+function OPS.score_sets(r)
+	local tab, worn = build.itemsTab, {}
+	for name, slot in pairs(tab.slots) do worn[name] = slot.selItemId end
+	ST.made = ST.made or {}
+	local function id(slot, text)
+		if text == "" then return 0 end
+		if not ST.made[text] then
+			local item = new("Item"):Item(text)
+			if not item.base then error("PoB does not recognise the item for " .. slot, 0) end
+			item:BuildModList(); tab:AddItem(item, true); ST.made[text] = item.id
+		end
+		return ST.made[text]
+	end
+	local function wear(set)
+		for name, was in pairs(worn) do tab.slots[name].selItemId = set[name] and id(name, set[name]) or was end
+	end
+	local ok, R = pcall(score, r.sets, resolveSkill(r.skill), r.stats, nil, wear)
+	wear({})
+	if not ok then error(R, 0) end
+	return R
 end
 -- Every node within reach, for the search. Nodes with identical text share one calculation.
 function OPS.graph(r)

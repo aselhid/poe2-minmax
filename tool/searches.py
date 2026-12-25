@@ -3,11 +3,9 @@
 The weights come from Path of Building: take the worn item out, add one stat at a time, and see how much the score of ./minmax market rises."""
 import base64, gzip, json, math, re, subprocess, time
 from urllib.parse import quote
-import minmax as M, character as C, listings, paths
+import minmax as M, character as C, gear, listings, paths
 
-KIND = {"Weapon 1": ("Talisman", "weapon.talisman"), "Weapon 1 Swap": ("Talisman", "weapon.talisman"), "Boots": ("Boots", "armour.boots"), "Gloves": ("Gloves", "armour.gloves"), "Helmet": ("Helmet", "armour.helmet"),
-        "Belt": ("Belt", "accessory.belt"), "Amulet": ("Amulet", "accessory.amulet"), "Ring 1": ("Ring", "accessory.ring"), "Ring 2": ("Ring", "accessory.ring"), "Jewel": ("BaseJewel", "jewel")}
-ATTR = {"Str": "explicit.stat_4080418644", "Int": "explicit.stat_328541901"}
+ATTR = {"Str": "explicit.stat_4080418644", "Dex": "explicit.stat_3261801346", "Int": "explicit.stat_328541901"}
 MOVE, MOST = "explicit.stat_2250533757", 28   # the trade site refuses very long queries
 
 
@@ -37,6 +35,11 @@ def bare(state, slot):
     return "\n".join([l for l in L[:at] if not re.match(r"(Quality|Sockets|Rune|LevelReq|Item Level):", l)] + ["Implicits: 0"])
 
 
+def move(state, slot):
+    """Movement speed on the worn item."""
+    m = re.search(r"(\d+)% increased Movement Speed", state.worn.get(slot, "")); return int(m[1]) if m else 0
+
+
 def total(item, w):
     """What the trade site would show as Sum."""
     s = 0
@@ -52,44 +55,46 @@ def link(q):
 
 
 def command(a, t, pr):
-    g = pr.p["gear"]; M_, base, eh = mods(), C.State(t, pr), g.get("ehp_weight", .7); jobs, zero, probe = {}, {}, []
-    for f, (slot, _) in listings.FILES.items():
-        s = base.copy(); kind = KIND[slot][0]
-        if slot != "Jewel": s.items[slot] = bare(base, slot)
+    g = pr.p.get("gear", {}); g.get("league") or M.die("write your league under [gear] in profile.toml first, spelled as on the trade site"); M_, base, eh = mods(), C.State(t, pr), g.get("ehp_weight", .7); jobs, zero, probe, F = {}, {}, [], gear.places(C.State(t, pr), g)
+    for f, pl in F.items():
+        slot = pl.slot; s = base.copy(); kind = gear.TRADE[pl.kind][0]; loose = slot == "Jewel" or slot not in base.worn   # nothing to put the stats on
+        if not loose: s.items[slot] = bare(base, slot)
         zero[f] = len(probe); probe.append(s); rows = [(m, max(1, int(sum(m["on"][kind]) / 2))) for m in M_ if kind in m["on"]]
         known = t.ask(None, "lines", lines=[line(m, v) for m, v in rows]); rows = [r for r, k in zip(rows, known) if k.get("mod")]; jobs[f] = []
         for m, v in rows:
             x = s.copy()
-            if slot == "Jewel": x.config["customMods"] = line(m, v)
+            if loose: x.config["customMods"] = line(m, v)
             else: x.items[slot] += "\n" + line(m, v)
             jobs[f].append((m, v, len(probe))); probe.append(x)
-    R = C.score(probe); worth = lambda m, b: pr.worth(m, b) + eh * 100 * math.log(M.ehp(m) / M.ehp(b)); now = C.score([base])[0]
+    level = int(base.level); R = C.score(probe); worth = lambda m, b: pr.worth(m, b) + eh * 100 * math.log(M.ehp(m) / M.ehp(b)); now = C.score([base])[0]
     head = f"https://www.pathofexile.com/trade2/search/poe2/{quote(g['league'])}/"; out = []
-    for f, (slot, title) in listings.FILES.items():
+    for f, pl in F.items():
+        slot, title = pl.slot, pl.title
         b = R[zero[f]]; W = sorted(((worth(R[i], b) / v, v, m) for m, v, i in jobs[f] if "error" not in R[i]), key=lambda x: -x[0] * x[1]); W = [x for x in W if x[0] * x[1] > .15][:MOST]
+        if not W: print(f"{f}: no stat on this item type helps your goals or your effective health, so there is no search for it"); continue
         top = max(w for w, _, _ in W); need = []
         for k, v in g.get("attributes", {}).items():
             if slot != "Jewel" and (short := v - M.low(b, k)) > 0: need.append(dict(id=ATTR[k], value=dict(min=math.ceil(short))))
-        if slot == "Boots": need.append(dict(id=MOVE, value=dict(min=g["move_speed"])))
+        if slot == "Boots" and (speed := g.get("move_speed") or move(base, slot)): need.append(dict(id=MOVE, value=dict(min=speed)))
         w = {}
         for x, _, m in W:
             if m["id"].startswith("explicit") or shape(m["text"]) not in w: w[shape(m["text"])] = round(100 * x / top, 3) or .001
-        page = paths.home() / "markets" / f"{f}.txt"; txt = page.read_text("utf-8", "replace") if page.exists() else ""; want = listings.TYPE.get(slot, slot)
+        page = paths.home() / "markets" / f"{f}.txt"; txt = page.read_text("utf-8", "replace") if page.exists() else ""; want = pl.kind
         old = sorted(total(i, w) for i in listings.parse(txt, lambda L: t.ask(None, "lines", lines=L)) if i["type"] == want) if txt.strip() else []
-        least = old[len(old) // 10] if old else .8 * max(100 * x / top * v for x, v, _ in W); limit = g["limits"][f]
+        least = old[len(old) // 10] if old else .8 * max(100 * x / top * v for x, v, _ in W); limit = gear.limit(g, f)
         flt = [dict(id=m["id"], value=dict(weight=round(100 * x / top, 3) or .001)) for x, _, m in W]
-        q = dict(filters=dict(req_filters=dict(disabled=False, filters=dict(lvl=dict(max=g["level"]))), trade_filters=dict(filters=dict(price=dict(max=limit))), type_filters=dict(filters=dict(category=dict(option=KIND[slot][1]), rarity=dict(option="nonunique")))),
+        q = dict(filters=dict(req_filters=dict(disabled=False, filters=dict(lvl=dict(max=level))), **({"trade_filters": dict(filters=dict(price=dict(max=limit)))} if limit else {}), type_filters=dict(filters=dict(category=dict(option=gear.TRADE[want][1]), rarity=dict(option="nonunique")))),
                  stats=[dict(type="weight", filters=flt, value=dict(min=round(least))), {"type": "and", "filters": need}, {"type": "not", "filters": []}], status=dict(option="available"))
         spirit = M.low(b, "SpiritUnreserved")
         if slot == "Amulet" and spirit < 0: q["type"] = "Solar Amulet"
         have = base.worn.get(slot, "").strip().split("\n"); have = have[1].strip() if len(have) > 1 else "empty"
         out.append(dict(f=f, title=title, have=have, url=head + link(q), limit=limit, least=round(least), best=list(dict.fromkeys(label(m["text"]) for _, _, m in W)), need=need, solar="type" in q, n=len(W), saved=len(old), now=worth(now, b), sp=spirit))
         print(f"{f}: {len(W)} stats, min Sum {round(least)}, needs {[(n['id'][-4:], n['value']['min']) for n in need]}, worn is worth {out[-1]['now']:.1f}, best {'; '.join(f'{line(m, v)} {x * v:.1f}' for x, v, m in W[:7])}")
-    D = ["# Trade searches", "", f"Made with `./minmax searches` on {time.strftime('%d %B %Y')} for level {g['level']}. Run it again after you change gear or passives." + (f" Counts \"{g['assume']}\" as done." if g.get("assume") else ""), "",
+    D = ["# Trade searches", "", f"Made with `./minmax searches` on {time.strftime('%d %B %Y')} for level {level}. Run it again after you change gear or passives." + (f" Counts \"{g['assume']}\" as done." if g.get("assume") else ""), "",
          "1. Open a search and click **Sum** on any listing, so the best ones come first.", "2. Scroll down until about 50 listings have loaded, then copy the whole page.", "3. Paste it over everything in the file named in the table, in `markets/`. Or paste it in the chat with the file name.", "",
          "| File | You wear now | Search | Up to | Most useful stats |", "|---|---|---|---|---|"]
     for o in out:
         extra = ("Solar Amulets only. " if o["solar"] else "") + "".join(f"At least {n['value']['min']}{'% movement speed' if n['id'] == MOVE else ' ' + next(k for k, v in ATTR.items() if v == n['id'])}. " for n in o["need"])
-        D.append(f"| `{o['f']}.txt` | {o['have']} | [{o['title']}]({o['url']}) | {o['limit']} Exalted | {extra}{', '.join(o['best'][:4])} |")
+        D.append(f"| `{o['f']}.txt` | {o['have']} | [{o['title']}]({o['url']}) | {str(o["limit"]) + " Exalted" if o["limit"] else "any price"} | {extra}{', '.join(o['best'][:4])} |")
     D += ["", "If a search shows almost nothing, lower the minimum Sum on the search form. Sum only helps to sort the page. `./minmax market` does the real ranking."]
     o = paths.home() / "trade-searches.md"; o.write_text("\n".join(D) + "\n"); print(f"wrote {paths.shown(o)}")

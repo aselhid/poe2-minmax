@@ -35,6 +35,8 @@ ehp_weight = 0.7            # +1% effective health counts like +0.7% damage
 league = ""                 # as the trade site spells it
 limit = 0                   # most to pay per item in Exalted Orbs. 0 = no limit
 limits = {}                 # other limits for one slot, such as { boots = 5 }
+# types = { weapon = "Wand" }  # look for another item type than the worn one
+# share_weapon = false         # you wear one weapon in both sets, but want a second one
 move_speed = 0              # least movement speed on boots in a search. 0 = no worse than the worn ones
 instant_only = true         # leave out sellers who must be online
 rates = {}                  # what one orb is worth in Exalted, such as { divine = 300, chaos = 12 }

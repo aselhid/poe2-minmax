@@ -18,7 +18,7 @@ class Classes(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.tool.pool.close(); M.CACHE = cls.cache
+        cls.tool.close(); M.CACHE = cls.cache
         for k, v in cls.keep.items(): setattr(paths, k, v)
         cls.dir.cleanup()
 
@@ -45,6 +45,34 @@ class Classes(unittest.TestCase):
 
     def test_the_launcher_starts(self):
         r = subprocess.run([sys.executable, str(ROOT / "tool/minmax.py"), "help"], capture_output=True, text=True, encoding="utf-8"); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("start", r.stdout)
+
+
+def listing(name, base, price, *mods): return "\n".join([name, base, "Requires: Level 30", *mods, f"{price}×exaltedExalted Orb", "Fee: 100", f"player#{1000 + price} listed 2 hours ago", ""])
+
+
+# {class: {market file: listings}}, with weapons and off-hands of several kinds
+PAGES = {"ranger": {"weapon": [listing("Good Bow", "Cultist Bow", 5, "Adds 40 to 80 Physical Damage", "20% increased Attack Speed", "+15 to Strength", "+15 to Intelligence", "+15 to Dexterity"), listing("Bad Bow", "Cultist Bow", 1, "+10 to Strength")], "off-hand": [listing("Fast Quiver", "Blunt Quiver", 3, "15% increased Attack Speed")]},
+         "sorceress": {"weapon": [listing("Good Wand", "Acrid Wand", 4, "90% increased Spell Damage", "15% increased Cast Speed", "+20 to Intelligence")], "body-armour": [listing("Big Robe", "Sacrificial Mantle", 2, "+120 to maximum Life", "+30% to Cold Resistance")]},
+         "huntress": {"weapon-2": [listing("Good Bow", "Cultist Bow", 5, "Adds 40 to 80 Physical Damage", "20% increased Attack Speed", "+15 to Strength", "+15 to Intelligence", "+15 to Dexterity")], "ring-1": [listing("Life Ring", "Prismatic Ring", 1, "+80 to maximum Life", "+30 to Dexterity")]}}
+BEST = {"ranger": ["Good Bow", "Fast Quiver"], "sorceress": ["Good Wand", "Big Robe"], "huntress": ["Good Bow"]}
+
+
+def trade(name):
+    def test(self):
+        self.play("start", str(BUILDS / f"{name}.xml"), "--name", f"{name}-trade"); d = paths.MY / f"{name}-trade"; (d / "markets").mkdir(exist_ok=True)
+        p = d / "profile.toml"; p.write_text(p.read_text("utf-8").replace('league = ""', 'league = "Standard"').replace("set_budgets = []", "set_budgets = [10]"), "utf-8")
+        for f, L in PAGES[name].items(): (d / "markets" / f"{f}.txt").write_text("\n".join(L), "utf-8")
+        code, text = self.play("market", "--once"); self.assertEqual(code, 0, text[-1500:]); r = (d / "markets/results.md").read_text("utf-8"); best = r.split("## Best full set")[1].split("Together:")[0]
+        for x in BEST[name]: self.assertIn(x, best)
+        self.assertNotIn("Bad Bow", best); self.assertIn("seller `player#", best); self.assertNotIn("Check:** this set breaks", r)
+        if name == "ranger":
+            code, text = self.play("searches"); self.assertEqual(code, 0, text[-1500:]); t = (d / "trade-searches.md").read_text("utf-8")
+            for x in ("weapon.txt", "off-hand.txt", "body-armour.txt"): self.assertIn(x, t)
+        if os.environ.get("MINMAX_SHOW"): (Path(os.environ["MINMAX_SHOW"]) / f"{name}-trade.txt").write_text(text + r, "utf-8")
+    return test
+
+
+for n in PAGES: setattr(Classes, f"test_{n}_trade", trade(n))
 
 
 def case(name):

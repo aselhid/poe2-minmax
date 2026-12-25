@@ -6,10 +6,6 @@ CUR = {"exalted": "exalted", "divine": "divine", "chaos": "chaos", "regal": "reg
 PRICE = re.compile(r"(?:~(?:price|b/o)\s+)?(\d[\d,]*(?:\.\d+)?)\s*[x×]?\s*(" + "|".join(sorted(CUR, key=len, reverse=True)) + r")(?:\b|(?=[A-Z]))", re.I)  # the page copies as "1×exaltedExalted Orb"
 SHOWN = re.compile(r"^(\d[\d,]*(?:\.\d+)?)\s*×\s*([a-z][a-z-]*?)-?(?=[A-Z]|$)", re.M)  # the asking price line, in any currency
 NOTE = re.compile(r"^~(?:price|b/o)\s+(\d[\d,]*(?:\.\d+)?)\s+([a-z][a-z-]*)", re.M | re.I)   # the seller's own note
-FILES = {"wyvern-talisman": ("Weapon 1 Swap", "Wyvern talisman"), "wolf-talisman": ("Weapon 1", "Wolf talisman"), "boots": ("Boots", "Boots"),
-         "ring-1": ("Ring 1", "Ring 1"), "helmet": ("Helmet", "Helmet"), "ring-2": ("Ring 2", "Ring 2"),
-         "belt": ("Belt", "Belt"), "amulet": ("Amulet", "Amulet"), "gloves": ("Gloves", "Gloves"), "jewels": ("Jewel", "Jewel, for the socket next to Spirit of the Wyvern")}
-TYPE = {"Weapon 1 Swap": "Talisman", "Weapon 1": "Talisman", "Ring 1": "Ring", "Ring 2": "Ring"}
 
 
 def clean(line):

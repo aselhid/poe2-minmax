@@ -17,7 +17,7 @@ print(table.concat(r.trees[1].nodes, ","))
 
 class Loop(unittest.TestCase):
     def test_gives_back_a_loop(self):
-        r = subprocess.run([str(M.LUAJIT), "-e", LUA % M.ENGINE], capture_output=True, text=True)
+        r = subprocess.run([str(M.LUAJIT), "-e", LUA % M.ENGINE.as_posix()], capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "5,6,7", r.stderr)
 
 
