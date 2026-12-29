@@ -46,6 +46,7 @@ def parse(text, ask):
                             armour=r"\bArmour:\s*([\d,]+)", es=r"Energy Shield:\s*([\d,]+)", evasion=r"Evasion(?: Rating)?:\s*([\d,]+)").items():
             m = re.search(rx, joined)
             if m: it["shown"][key] = [float(x.replace(",", "")) for x in m.groups()]
+        if holes := next((l for l in body if l.startswith("Sockets:")), None): it["shown"]["sockets"] = [len(re.findall(r"\bS\b", holes))]
         for l, k in zip(body, kinds):
             if l.lower() == "corrupted": it["corrupted"] = True
             elif l.startswith("Grants Skill:") and not k.get("mod"): it["unknown"].append(l)

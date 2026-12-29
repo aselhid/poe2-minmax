@@ -41,3 +41,21 @@ stat = "chance_to_gain_1_more_charge_%"
 more = { chance = "stat / 100" }
 source = "the text of the support gem, by PoB's stat name. Counts for every charge its skill gives"
 confidence = "looked up"
+
+[[line]]
+stat = "support_chanelling_damage_+%_final_per_second_channelling"
+ramp = { per_second = "stat / 100", most = "support_channelling_damage_cap / 100" }
+source = "the text of Burgeon, by PoB's stat name. More damage for every second of a channel"
+confidence = "looked up"
+
+[[line]]
+stat = "chance_%_to_double_effect_of_removing_charges"
+twice = { chance = "stat / 100" }
+source = "the text of Heightened Charges, by PoB's stat name. What a spent charge gives is doubled"
+confidence = "looked up"
+
+[[line]]
+text = 'Your Skills treat Electrocuted targets as though also Frozen'
+frozen_too = "electrocute"
+source = "the text itself"
+confidence = "looked up"

@@ -124,6 +124,31 @@ class Classes(unittest.TestCase):
         code, text = self.play("import", f); self.assertEqual(code, 0, text); self.assertIn("updated", text)
         self.assertIn('gem = "Snipe"\nweight = 80', (paths.MY / "again/profile.toml").read_text("utf-8")); self.assertIn("Better ring", (paths.MY / "again/character.toml").read_text("utf-8"))
 
+    def test_a_minion_and_a_meta_gem(self):
+        """A Witch at level 90 with two frost mages, spells on their death and on crits, and corpses that stand up. Path of Building gives all the numbers."""
+        import character as C, rules, sim
+        self.begin("allies", re.sub(r'(<Build [^>]*level=")40"', r'\g<1>90"', (BUILDS / "witch.xml").read_text("utf-8"))); pr = M.Profile(paths.home() / "profile.toml"); C.use(self.tool, pr); s = C.State(self.tool, pr); mage = "Skeletal Frost Mage"
+        s.changes = {**s.changes, mage: dict(add=True, level=9, count=2), "Unearth": dict(add=True, level=9), "Essence Drain": dict(add=True, level=9), "Cast on Minion Death": dict(add=True, level=8, socketed=[dict(gem="Arc", level=9)]), "Cast on Critical": dict(add=True, level=14, socketed=[dict(gem="Comet", level=12)])}
+        loop = dict(seconds=20, steps=["Contagion", "Essence Drain", "Unearth if Corpse"], corpses=2, events=[dict(at=x, type="minion_death", skill=mage, power=5) for x in (3, 4)]); k = sim.Kit(s, loop, rules.Rules()); log = []; f = sim.Fight(k, loop, 0, log=log).run(); text = "\n".join(log)
+        self.assertEqual(sorted(k.metas), ["Cast on Critical", "Cast on Minion Death"]); self.assertEqual(sorted(k.minions), ["Skeletal Arsonist", mage]); self.assertEqual(f.energy.casts["Arc"], 2); self.assertEqual(text.count("one died"), 2); self.assertEqual(text.count("one is back"), 2); self.assertTrue(f.minions.live["Unearth"]); self.assertGreater(f.damage, 0)
+
+    def test_a_totem_keeps_slamming(self):
+        import character as C, rules, sim
+        self.begin("totem", (BUILDS / "warrior.xml").read_text("utf-8")); pr = M.Profile(paths.home() / "profile.toml"); C.use(self.tool, pr); s = C.State(self.tool, pr); loop = dict(seconds=20, steps=["Shockwave Totem", "wait 20 s"]); k = sim.Kit(s, loop, rules.Rules()); f = sim.Fight(k, loop, 0); f.use("Shockwave Totem"); f.advance(5); a = f.damage; self.assertGreater(a, 0); f.advance(20); self.assertAlmostEqual(f.damage / a, 12 / 5, delta=.1)
+
+    def test_a_line_that_lets_lightning_electrocute(self):
+        x = self.play("start", str(BUILDS / "sorceress.xml"), "--name", "shock") and (paths.MY / "shock/build.xml").read_text("utf-8"); bar = lambda **kw: max(p.get("ElectrocuteBuildupAvg", 0) for p in self.tool.ask(M.Context(x, kw, {}, {}), "resources", only=["Spark"])["skills"]["Spark"]["parts"])
+        self.assertEqual(bar(), 0); self.assertGreater(bar(customMods="Lightning damage from Hits Contributes to Electrocution Buildup"), 0)
+
+    def test_a_pile_of_loot(self):
+        """Every character in my/ is asked, and a price comes from the saved pages."""
+        for d in list(paths.MY.glob("*/character.toml")): d.unlink()
+        self.play("start", str(BUILDS / "ranger.xml"), "--name", "ran"); self.play("start", str(BUILDS / "witch.xml"), "--name", "wit"); (paths.MY / "wit/markets").mkdir(exist_ok=True)
+        (paths.MY / "wit/markets/helmet.txt").write_text("".join(f"Hat {n}\nWarrior Greathelm\nItem Level: 30\n+{12 + n} to Strength\n~b/o {4 + n} exalted\n" for n in range(3)), "utf-8"); f = paths.MY / "loot.txt"
+        copy = lambda kind, name, base, *mods: "\n".join([f"Item Class: {kind}", "Rarity: Rare", name, base, "--------", "Item Level: 30", "--------", *mods]) + "\n"
+        f.write_text(copy("Bows", "Doom Song", "Cultist Bow", "Adds 60 to 120 Physical Damage", "25% increased Attack Speed", "+30 to Dexterity", "+30 to Strength", "+30 to Intelligence") + copy("Helmets", "Old Hat", "Warrior Greathelm", "+13 to Strength") + copy("Rings", "Dull Loop", "Prismatic Ring", "+1 to Dexterity") + "---\njust words\n", "utf-8")
+        code, text = self.play("loot", str(f), "--explain"); self.assertEqual(code, 0, text); self.assertIn("Checked for wit (level 40), ran (level 40)", text); self.assertRegex(text, r"KEEP: Doom Song\n    ran: weapon"); self.assertIn("SELL TO PLAYER: Old Hat", text); self.assertIn("ask 4 to 6 Exalted", text); self.assertIn("VENDOR: Dull Loop", text); self.assertIn("REVIEW: just words", text); self.assertEqual(paths.active(), "wit")
+
     def test_the_launcher_starts(self):
         r = subprocess.run([sys.executable, str(ROOT / "tool/minmax.py"), "help"], capture_output=True, text=True, encoding="utf-8"); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("start", r.stdout)
 

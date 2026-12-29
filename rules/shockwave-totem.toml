@@ -1,0 +1,10 @@
+skill = "Shockwave Totem"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Shockwave Totem'"
+confidence = "looked up"
+note = "Jagged Ground isn't counted"
+
+[lasts]
+seconds = "TotemDuration"
+limit = "ActiveTotemLimit"
+part = "Slam"
+rate = "Speed"

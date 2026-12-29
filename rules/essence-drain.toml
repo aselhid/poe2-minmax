@@ -1,7 +1,6 @@
 skill = "Essence Drain"
 source = "the gem text and numbers of the game, printed by ./minmax rules 'Essence Drain'"
 confidence = "looked up"
-note = "Spreading it with Contagion isn't counted in packs"
 
 [[part]]
 name = "Projectile"
@@ -11,3 +10,4 @@ seconds = "Duration"
 part = "Damage over Time"
 damage = "TotalDot"
 hit_too = true
+debuff = true

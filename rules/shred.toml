@@ -16,6 +16,12 @@ part = "Final Strike"
 hits = 2
 repeat_with = "Crescendo"
 
+[[extra]]                                   # they come out of a Frozen enemy and hit a moment later
+when = "use"
+if = "frozen"
+part = "Ice Fragments"
+after = "base_skill_detonation_time / 1000"
+
 [area]
 shape = "circle"
 at = "front"

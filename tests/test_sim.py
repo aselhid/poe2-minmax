@@ -64,10 +64,10 @@ class Fights(unittest.TestCase):
     def test_devour_takes_what_there_is(self): f = fight(["Devour"]); f.n["Corpse"] = 1; f.use("Devour"); self.assertEqual((f.n["Power Charge"], f.n["Corpse"]), (1, 0))
 
     def test_stun(self):
-        """7 hits of 10% prime it. A unique boss gives 15% x 20 = 3 charges, the shockwave hits for 1000, and the bar stays empty while it is down."""
+        """7 hits of 10% prime it. A unique boss gives 15% x 20 = 3 charges, its shockwave misses the stunned boss, and the bar stays empty while it is down."""
         f = fight(["Claw", "Wing Blast"], power=20, stun_seconds=6)
         for _ in range(7): f.use("Claw")
-        self.assertTrue(f.primed()); d = f.damage; f.use("Wing Blast"); self.assertEqual(f.n["Power Charge"], 3); self.assertAlmostEqual(f.damage - d, 200 + 1000); f.use("Claw"); self.assertEqual(f.bars["stun"], 0)
+        self.assertTrue(f.primed()); d = f.damage; f.use("Wing Blast"); self.assertEqual(f.n["Power Charge"], 3); self.assertAlmostEqual(f.damage - d, 200); f.use("Claw"); self.assertEqual(f.bars["stun"], 0)
         f.advance(6); f.use("Claw"); self.assertLess(f.bars["stun"], 3); f.advance(12); b = f.bars["stun"]; f.use("Claw"); self.assertAlmostEqual(f.bars["stun"] - b, 10)
 
     def test_not_primed_gives_nothing(self): f = fight(["Wing Blast"], power=20); f.use("Wing Blast"); self.assertEqual((f.n["Power Charge"], f.stunned), (0, 0))
@@ -141,6 +141,63 @@ class Fights(unittest.TestCase):
     def test_glory_from_rage_that_doesnt_fit(self):
         r = {"Fire": dict(skill="Fire", confidence="looked up", counter={"Glory": dict(max=50)}, needs={"Glory": 50}, gives=[{"counter": "Glory", "when": "excess", "per": "Rage", "from": "any"}])}
         f = fight(["Fire", "Claw"], rules=r, lines=["Gain 3 Rage on Melee Hit"], start=dict(Rage=29), boss=False); f.gained["Rage"] = 0; f.use("Claw"); self.assertEqual((f.n["Rage"], f.n["Glory"]), (30, 2)); f.use("Claw"); self.assertEqual(f.n["Glory"], 5)
+
+    # ---- what fights next to you, and what holds the enemy
+    def test_a_channel_starts_slowly_and_grows(self):
+        """The start costs Mana and does nothing. Then 1% more per second of channelling, at most 2%. All of it is one hit for Rage."""
+        f = fight(["Oil Barrage"], start={"Power Charge": 2}, boss=False, lines=["Gain 3 Rage on Melee Hit"]); f.k.skills["Oil Barrage"]["parts"][0]["const"]["channel_start_duration_as_%_of_use_time"] = 500; f.k.asked.clear(); f.k.mixed.clear()
+        old = f.k.answer; f.k.answer = lambda keys, only: [(r["skills"]["Oil Barrage"]["parts"][0]["const"].update({"channel_start_duration_as_%_of_use_time": 500}), r)[1] for r in old(keys, only)]
+        f.k.ramp["Oil Barrage"] = (.01, .02); n = []; f.event = lambda what, *a: n.append(what); f.channel("Oil Barrage"); self.assertAlmostEqual(f.t, 3.5); self.assertAlmostEqual(f.mana, 500 - 3.5 * 20); self.assertEqual(n.count("hit"), 1); self.assertGreater(f.damage, 600 * 1.012); self.assertLess(f.damage, 600 * 1.02)
+
+    def test_only_the_strongest_debuff_counts(self): d = {"Drain": [(5, 10), (8, 4)]}; self.assertAlmostEqual(sim.ticks(d, 0, 6), 5 * 10 + 1 * 4); self.assertEqual(d["Drain"], [(8, 4)])
+
+    def test_electrocute_and_freeze_hold_the_enemy(self):
+        f = fight(["Claw"], immobilise=True); q = dict(sim.ready(part(ElectrocuteBuildupAvg=60, HeavyStunBuildupAvg=0))); f.hit("Claw", q); self.assertEqual(f.state(), ""); f.hit("Claw", q); self.assertEqual(f.state(), "electrocute"); self.assertFalse(f.frozen())
+        f.k.frozen_too["electrocute"] = {1}; self.assertTrue(f.frozen()); f.ws = 2; self.assertFalse(f.frozen()); f.stunned = 3; self.assertEqual(f.state(), "stun"); f.advance(5.1); self.assertEqual(f.state(), "")
+
+    def test_a_part_that_arrives_later(self):
+        r = {"Wing Blast": dict(skill="Wing Blast", confidence="looked up", extra=[{"when": "use", "part": "Shockwave", "if": "frozen", "after": 2.5}])}
+        f = fight(["Wing Blast"], rules=r); f.use("Wing Blast"); f.advance(3); self.assertAlmostEqual(f.damage, 200); f.ill["freeze"] = 99; f.use("Wing Blast"); self.assertAlmostEqual(f.damage, 400); f.advance(2.4); self.assertAlmostEqual(f.damage, 400); f.advance(.2); self.assertAlmostEqual(f.damage, 1400)
+
+    def test_brink_fills_the_bar_but_cannot_stun(self):
+        f = fight(["Claw"]); f.k.gentle = {"Claw"}; [f.use("Claw") for _ in range(12)]; self.assertEqual((f.bars["stun"], f.stunned), (100, 0)); f.use("Rend"); self.assertGreater(f.stunned, f.t)
+
+    def test_a_spent_charge_can_count_twice(self):
+        r = {"Fire": dict(skill="Fire", confidence="looked up", spends=[dict(counter="Power Charge", amount=1, lines=["double {spent}"])])}; f = fight(["Fire"], rules=r, start={"Power Charge": 1}, boss=False); f.k.twice["Fire"] = 1; seen = []; part_ = f.k.part; f.k.part = lambda f, s, n=None, extra=(), ws=None: (seen.append(extra), part_(f, s, n, extra, ws))[1]
+        f.use("Fire"); self.assertEqual(seen[0][0][1], ("double 2",))
+
+    def guard(self, **kw):
+        """A loop with one minion that hits for 10 every second and comes back after 4."""
+        f = fight(["wait 1 s"], boss=False, **kw); f.k.minions = ["Dragon"]; f.k.actor = lambda f, n, ws=None: sim.ready(dict(part="x", const={}, Speed=1, AverageDamage=10, TotalDPS=0, count=2, limit=2, revival=4, persistent=True, companion=False)); f.minions.weapons(); return f
+
+    def test_minions_act_die_and_come_back(self):
+        f = self.guard(); f.advance(3); self.assertAlmostEqual(f.damage, 60); f.minions.kill("Dragon", 1, 1); f.advance(3); self.assertAlmostEqual(f.damage, 60 + 30); f.advance(3); self.assertAlmostEqual(f.damage, 90 + 30 + 20)   # down from 3 to 7 s, and its first hit is a second later
+        f = self.guard(); f.minions.kill("Dragon", 1, 1); f.advance(2); f.minions.kill("Dragon", 1, 1); self.assertAlmostEqual(f.minions.back[False]["at"], 6)   # 4 s for the first, half as much more for the second
+
+    def test_energy(self):
+        """50 Energy for a dead minion of normal power. The spell costs 24 Mana, and is cast when 100 are reached."""
+        f = self.guard(); spell = dict(part="Arc", name="Arc", const={}, AverageDamage=500, TotalDPS=0, Speed=1, ManaCost=24, leaves=[]); f.k.metas = ["Meta"]; f.k.skills["Meta"] = dict(f.k.skills["Dragon"], meta={"1": dict(gives={"minion_death": 50, "crit": 1}, factor=1, refund=0, threshold=100, spells=[spell])}); f.k.spell = lambda f, n, i: sim.ready(dict(spell))
+        f.minions.kill("Dragon", 1, 1); self.assertEqual((f.damage, f.energy.have["Meta"]), (0, 50)); f.minions.kill("Dragon", 1, 1); self.assertEqual((f.damage, f.mana, f.energy.have["Meta"], f.energy.casts), (500, 476, 0, {"Arc": 1}))
+        f.energy.hits(dict(EnemyAilmentThreshold=1000, CritEnergyDamage=500), 1, power=2, crit=True); self.assertAlmostEqual(f.energy.have["Meta"], 1); f.energy.hits(dict(EnemyAilmentThreshold=1000, CritEnergyDamage=9000), 1, power=2, crit=True); self.assertAlmostEqual(f.energy.have["Meta"], 3)   # never more than the Monster Power
+        f.mana = 0; f.energy.gain("crit", 97); self.assertEqual(f.damage, 500); self.assertIsNotNone(f.short)
+
+    def test_things_that_happen_in_a_loop(self):
+        f = fight(["Claw"], 10, boss=False, events=[dict(at=2, type="incoming_hit", life_damage=400), dict(at=4, type="incoming_hit", life_damage=700)]).run(); self.assertTrue(f.dead); self.assertAlmostEqual(f.t, 4, delta=.11); self.assertEqual(len(f.curve), 10); self.assertEqual(f.curve[-1], f.damage)
+        f = fight(["dodge"], boss=False, dodge_seconds=.6, dodge_metres=3); n = []; f.energy.gain = lambda what, x, *a: n.append((what, x)); f.dodge(); self.assertAlmostEqual(f.t, .6); self.assertEqual(n, [("dodge", 1)] * 3)
+        for bad in (dict(events=[dict(at=1, type="lunch")]), dict(events=[dict(type="block")]), dict(events=[dict(at=1, type="minion_death", skill="Claw")]), dict(events=[dict(at=1, type="incoming_hit")]), dict(weapon_set=3), dict(always=[], steps2=1, events=[dict(at=1, type="block", count=0)])):
+            with self.assertRaises(SystemExit): fight(["Claw"], **bad)
+        with self.assertRaises(SystemExit): fight(["dodge"])
+
+    def test_what_a_skill_costs(self):
+        """A skill for 10 Rage needs all of it, and a cost of Life never kills."""
+        f = fight(["Fire"], start=dict(Rage=15), boss=False); old = f.k.answer; f.k.asked.clear(); f.k.mixed.clear(); f.k.answer = lambda keys, only: [(r["skills"]["Fire"]["parts"][0].update(RageCost=10, LifeCost=600), r)[1] for r in old(keys, only)]
+        f.use("Fire"); self.assertEqual(f.life, 400); d = f.damage; self.assertGreater(d, 0); f.life = 1000; f.n["Rage"] = 9; f.use("Fire"); self.assertEqual((f.damage, f.life), (d, 1000)); f.n["Rage"] = 10; f.life = 600; f.use("Fire"); self.assertEqual((f.damage, f.life), (d, 600)); self.assertFalse(f.can("Fire", [])); self.assertFalse(f.dead)
+
+    def test_corpses_heal_or_stand_up(self):
+        r = {"Fire": dict(skill="Fire", confidence="looked up", spends=[dict(counter="Corpse", amount="all")], summons=dict(count="spent", seconds=5), heals="100 * spent")}
+        f = fight(["Fire"], rules=r, boss=False); f.k.actor = lambda f, n, ws=None: sim.ready(dict(part="x", const={}, Speed=1, AverageDamage=10, TotalDPS=0, count=1, limit=2)); f.life = 500; f.n["Corpse"] = 3; f.use("Fire"); self.assertEqual((f.life, len(f.minions.live["Fire"])), (800, 2)); f.damage = 0; f.advance(9); self.assertAlmostEqual(f.damage, 100)
+
+    def test_a_skill_for_both_sets_stays_in_the_one_you_hold(self): f = fight(["Claw"]); f.k.skills["Rend"]["set2"] = True; f.ws = 2; f.wield("Rend"); self.assertEqual(f.ws, 2); f.wield("Claw"); self.assertEqual(f.ws, 1)
 
     def test_steps(self):
         self.assertEqual(sim.step("Rend if Power Charge and no Rend"), ("Rend", "once", 1, ["Power Charge", "no Rend"])); self.assertEqual(sim.step("Oil Barrage until 1 left")[:3], ("Oil Barrage", "left", 1)); self.assertEqual(sim.step("Claw until 5 Combo")[:3], ("Claw", "until", "5 Combo"))

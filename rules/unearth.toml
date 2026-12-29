@@ -1,0 +1,12 @@
+skill = "Unearth"
+source = "the gem text and numbers of the game, printed by ./minmax rules 'Unearth'"
+confidence = "looked up"
+note = "Every corpse becomes a construct, up to the limit"
+
+[[spends]]
+counter = "Corpse"
+amount = "all"
+
+[summons]
+count = "spent"
+seconds = "Duration"

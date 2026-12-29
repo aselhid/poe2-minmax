@@ -1,0 +1,11 @@
+skill = "Herald of Thunder"
+source = ["https://poe2db.tw/us/Herald_of_Thunder", "a recording of 26 December 2026: one Pounce hit about 6 enemies and 3 were struck, and a hit that shocks and kills at once counts"]
+confidence = "looked up"
+note = "Only counted for packs. That every enemy hit uses one bolt is what the recording shows"
+
+[arms]                                      # killing a Shocked enemy with an attack arms the next attack hits
+when = "kill"
+if = "shocked"
+from = "attacks"
+hits = "herald_of_thunder_storm_max_hits"
+part = "Bolt"

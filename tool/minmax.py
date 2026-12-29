@@ -127,13 +127,13 @@ class Pool:
 class Context:
     """One build under one set of fight conditions, gem changes and gear."""
 
-    def __init__(self, xml, config, changes, items):
-        self.key = sha(xml, config, changes, items)
+    def __init__(self, xml, config, changes, items, plain=False):
+        self.key = sha(xml, config, changes, items, plain)
         # Same build, fight and gear slots: PoB can swap the items without loading everything again
-        self.base = sha(xml, config, changes, sorted(items))
+        self.base = sha(xml, config, changes, sorted(items), plain)
         # Same build and gear, another fight: PoB only has to read the fight conditions again
-        self.core = sha(xml, changes, items)
-        self.payload = dict(key=self.key, base=self.base, core=self.core, xml=xml, config=config, changes=changes, items=items)
+        self.core = sha(xml, changes, items, plain)
+        self.payload = dict(key=self.key, base=self.base, core=self.core, xml=xml, config=config, changes=changes, items=items, plain=plain)   # plain: only what the PoB app itself can read
 
 
 class Tool:
@@ -716,9 +716,9 @@ def cmd_note(a, t, pr):
 def cmd_test(a, t, pr):
     """Is the engine still telling the truth? Compares with numbers PoB itself saved in the build."""
     f = paths.home() / "as-exported.xml"   # untouched, so its saved numbers still fit
-    if f.exists(): pr.xml = f.read_text()
+    pr.xml = (f if f.exists() else paths.home() / "build.xml").read_text()
     want = {k: float(v) for k, v in re.findall(r'<PlayerStat stat="(TotalDPS|TotalEHP|Life|EnergyShield|Str)" value="([-\d.]+)"', pr.xml)}
-    r = t.pool.run([(Context(pr.xml, {}, {}, {}), "export", {})])[0]
+    r = t.pool.run([(Context(pr.xml, {}, {}, {}, plain=True), "export", {})])[0]
     got = {k: float(v) for k, v in re.findall(r'<PlayerStat stat="(TotalDPS|TotalEHP|Life|EnergyShield|Str)" value="([-\d.]+)"', r["xml"])}
     bad = [k for k in want if abs(want[k] - got.get(k, 0)) > 1e-6 * max(1, abs(want[k]))]
     for k in want: print(f"  {k:<13} PoB app {want[k]:>10,.2f}   here {got.get(k, 0):>10,.2f}  {'DIFFERENT' if k in bad else 'same'}")
@@ -745,7 +745,7 @@ def main(argv, tool=None):
     import character as C
     import sim as S
     import hunt as H
-    import market as K, rules as RU
+    import market as K, rules as RU, loot as LO
     raw = argparse.RawDescriptionHelpFormatter
     c = s.add_parser("try", help="test items, gems, supports or passives on the character, as 1x, 2x", description=C.HELP, formatter_class=raw); c.add_argument("change", nargs="+"); c.add_argument("--buff", action="append", metavar="NAME", help="with a buff from character.toml running, e.g. \"Savage Fury\""); c.add_argument("--assume", action="append", metavar="IDEA", help="as if this suggested idea was done"); c.add_argument("--no-shock", action="store_true", help="the enemy is not shocked")
     c = s.add_parser("next", help="ranked list of suggested upgrades, and the best next passives"); c.add_argument("--points", type=int, help="also plan this many passive points"); c.add_argument("--set", type=int, choices=(1, 2), help="weapon set points instead of normal ones"); c.add_argument("--with-stun", action="store_true", help="rank on all goals. Without it, on damage only")
@@ -753,7 +753,7 @@ def main(argv, tool=None):
     c = s.add_parser("idea", help="save a suggestion, so next can rank it"); c.add_argument("name"); c.add_argument("--try", dest="change", help="the change, as in try"); c.add_argument("--price", type=float, help="in Exalted"); c.add_argument("--source"); c.add_argument("--note")
     c = s.add_parser("sim", help="play your loops second by second: do Mana, Rage, Power Charges and Life hold up?"); c.add_argument("loop", nargs="*", help="names under [loops] in profile.toml. Without one: all that are not extra"); c.add_argument("--with", dest="change", action="append", metavar="CHANGE", help="also with a change, written as in try, or the name of a suggestion"); c.add_argument("--timeline", type=int, nargs="?", const=60, metavar="LINES", help="show one fight step by step")
     c = s.add_parser("rules", help="which skills of your build have rules for the simulator, and what PoB knows about a skill"); c.add_argument("skill", nargs="*", help="show everything PoB knows about these skills, to write rules for them"); c.add_argument("--check", action="store_true", help="check every rules file against PoB")
-    H.options(s)
+    H.options(s); LO.options(s)
     s.add_parser("test", help="check the engine against the numbers PoB saved in the build")
     s.add_parser("setup", help="download Path of Building and LuaJIT. Every command does this by itself when needed"); s.add_parser("update", help="get the newest version of this tool, and the Path of Building it is made for")
     a = p.parse_args(argv); import install
@@ -761,7 +761,7 @@ def main(argv, tool=None):
     install.ensure(); t = tool or Tool(a)
     pr = None if a.cmd in ST.BEFORE or a.cmd == "rules" and (a.check or a.skill) else Profile(paths.home() / "profile.toml")
     if pr and a.cmd != "test": C.use(t, pr)
-    try: next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
+    try: next(f for m in (sys.modules[__name__], C, S, H, K, ST, RU, LO) if (f := getattr(m, "cmd_" + a.cmd, None)))(a, t, pr)
     except (FileNotFoundError, IsADirectoryError, PermissionError) as e: die(f"can't read {e.filename}")
     except UnicodeDecodeError: die("that file isn't plain text. Save it as UTF-8 text")
     except Exception as e:

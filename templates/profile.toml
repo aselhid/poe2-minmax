@@ -50,6 +50,11 @@ set_budgets = []            # total Exalted for a full set, such as [20, 40]
 # start = what you have at the beginning. always = minions and auras that do damage all the time. filler = what you use without Mana.
 # power = Monster Power: 1 normal, 2 magic, 5 rare, 20 unique. stun_seconds = how long the enemy stays down. boss = false: no stun. corpses = new ones per round
 # extra = true: only runs when you name it.
+# weapon_set = 2: start with the second set. immobilise = false: the boss can't be frozen or electrocuted. primed = 50: % of the stun bar at which it is Primed.
+# roll_shock = true: the enemy is only shocked while your hits really shock it. shock_effect = 20: how much more damage it takes then, in %.
+# "dodge" is a step too. It needs dodge_seconds = 0.6 (measure it), and dodge_metres = 4 when Energy comes from dodging.
+# events = what happens to you, in seconds from the start. Minions that stay and Meta gems act by themselves, don't write them as steps:
+#   [ { at = 5, type = "incoming_hit", life_damage = 300 }, { at = 8, type = "minion_death", skill = "Skeletal Arsonist", count = 2 }, { at = 9, type = "block" }, { at = 10, type = "charm_use", charges = 40 } ]
 #
 # [loops.boss]
 # about = "a unique boss without other enemies"
@@ -64,6 +69,15 @@ set_budgets = []            # total Exalted for a full set, such as [20, 40]
 # steps = ["Spark"]
 # after = []                   # after each pack
 # normal = 12                  # and other guesses about packs, see [waves] in rules/_fight.toml
+
+# ---- Loot --------------------------------------------------------------------
+[loot]
+upgrade_ratio = 1.05        # keep what makes a character at least this much better
+trade_min_exalted = 3       # sell to a player from this price on, below that it isn't worth the time
+# market_days = 3            # older saved pages don't count. market_matches = 3: how many listings like it a price needs
+# price_check_item_level = 75
+# trade_signals = [ { type = "Boots", mods = { "increased Movement Speed" = 30 } } ]   # look up the price when an item has this. Replaces the built-in list
+# targets = { "my next Ranger" = [ { type = "Bow", item_level = 60, mods = { "increased Physical Damage" = 120 } } ] }   # keep these
 
 # ---- Passive tree ----------------------------------------------------------
 [tree]

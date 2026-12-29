@@ -1,7 +1,10 @@
 skill = "Devour"
 source = "https://poe2db.tw/us/Devour"
 confidence = "looked up"
+note = "Only its leap to a far target hits enemies, which isn't counted"
+hits = 0
 reach = 99
+heals = "wyvern_devour_life_restoration * spent"
 
 [[spends]]
 counter = "Corpse"

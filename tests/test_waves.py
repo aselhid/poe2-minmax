@@ -16,7 +16,7 @@ def make(dps, area=None, base=100, p={}, rules={}, **loop):
 def run(*a, **kw): return make(*a, **kw).run()
 def hit(area, foes, p={}, dps=1000, **kw):
     """Which of these enemies one use kills."""
-    f = make(dps, area, p=p, **kw); f.foes = [dict(kind="normal", x=x, y=y, stop=0, life=1, n=i) for i, (x, y) in enumerate(foes)]; f.hit("Orb", f.k.part(f, "Orb")); return sorted(set(range(len(foes))) - {e["n"] for e in f.foes})
+    f = make(dps, area, p=p, **kw); f.foes = [waves.foe(x=x, y=y, life=1, n=i) for i, (x, y) in enumerate(foes)]; f.hit("Orb", f.k.part(f, "Orb")); return sorted(set(range(len(foes))) - {e["n"] for e in f.foes})
 
 
 BALL = dict(shape="circle", at="crowd", radius=20)
@@ -42,6 +42,29 @@ class Rules(unittest.TestCase):
     def test_melee_steps_up(self): f = make(1000, BALL); f.k.skills["Orb"]["melee"] = True; f.run(); self.assertEqual(set(f.casts), {1}); f = make(1000, BALL, speed=0); f.k.skills["Orb"]["melee"] = True; f.run(); self.assertFalse(f.failed)   # reach is 16, and some stop at 18 or never come
     def test_too_weak(self): f = run(1, BALL); self.assertTrue(f.failed); self.assertEqual(len(f.times), 1)
     def test_kills_give_corpses(self): f = make(1000, BALL, rules=dict(spends=[dict(counter="Corpse", amount=99)])); f.spawn(0); f.n["Corpse"] = 0; [f.advance(.1) for _ in range(5)]; f.hit("Orb", f.k.part(f, "Orb")); self.assertEqual(f.n["Corpse"], 5)
+
+
+    # ---- one enemy at a time
+    def field(self, *at, skills={}, life=100, **kw):
+        f = make(0, BALL, **kw); f.foes = [waves.foe(x=x, y=y, life=life, n=i) for i, (x, y) in enumerate(at)]; return f
+
+    def test_a_killed_shocked_enemy_arms_the_next_hits(self):
+        """The bolts (50 damage, 1 metre) strike the next 2 enemies that are hit, never the one whose death armed them."""
+        f = self.field((20, 0), (60, 0), (90, 0), (120, 0)); f.k.arms = ["Herald"]; f.k.skills["Herald"] = dict(f.k.skills["Orb"], parts=[part(part="Bolt", const={"n": 2})]); f.k.rules["Herald"] = dict(arms={"when": "kill", "if": "shocked", "from": "attacks", "hits": "n", "part": "Bolt"})
+        bolt = sim.ready(part(part="Bolt", TotalDPS=0, AverageDamage=50, AreaOfEffectRadius=10)); f.k.part = lambda *a, **k: bolt; big, small = (sim.ready(part(Speed=1, TotalDPS=x)) for x in (1000, 1))
+        f.strike("Orb", big, f.foes[:1]); self.assertEqual(f.armed, {}); f.foes[0].update(life=100, shock=9); f.strike("Orb", big, f.foes[:1]); self.assertEqual((f.armed, f.bolts), ({"Herald": 2}, 0)); f.strike("Orb", small, f.foes[1:]); self.assertEqual((f.armed["Herald"], f.bolts), (0, 2)); self.assertLess(f.foes[1]["life"], 70); self.assertGreater(f.foes[3]["life"], 90)
+
+    def test_contagion_spreads_and_takes_others_along(self):
+        """10 per second, doubled for everyone within 17 when its enemy dies, tripled the time after, and no further than 3x."""
+        f = self.field((20, 0), (30, 0), (45, 0), (99, 0), life=1000); f.k.rules["Orb"] = dict(spreads=dict(radius=17, more=1, most=2, carries=["Drain"])); f.debuff("Orb", {}, 50, 10, {}); a, b, c, d = f.foes; a["debuffs"]["Drain"] = [(8, 7)]
+        a["life"] = 0; f.bury("Orb"); self.assertEqual(b["debuffs"], {"Orb": [(50, 20)], "Drain": [(8, 7)]}); self.assertEqual(c["debuffs"], {}); b["life"] = 0; f.bury("Orb"); self.assertEqual(c["debuffs"]["Orb"], [(50, 30)]); self.assertEqual(d["debuffs"], {}); f.advance(1); self.assertAlmostEqual(c["life"], 1000 - 30 - 7)
+
+    def test_big_monsters_are_harder_to_shock(self):
+        f = self.field(*[(20, 0)] * 400, life=1e9); [e.update(tough=8) for e in f.foes[200:]]; f.strike("Orb", sim.ready(part(TotalDPS=2, ShockChanceOnHit=80, ShockChanceOnCrit=100)), f.foes); n = [sum(e["shock"] > 0 for e in L) for L in (f.foes[:200], f.foes[200:])]; self.assertAlmostEqual(n[0], 160, delta=25); self.assertAlmostEqual(n[1], 20, delta=14)
+
+    def test_shocked_enemies_take_more(self): f = self.field(*[(20, 0)] * 300, life=1e6); f.k.rolls = True; f.loop["shock_more"] = 1.2; [e.update(shock=9) for e in f.foes]; q = sim.ready(part(Speed=1, TotalDPS=100)); f.strike("Orb", q, f.foes); self.assertAlmostEqual(f.damage / 300, 120, delta=4)
+    def test_a_minion_hits_the_closest(self): f = self.field((20, 0), (70, 0)); f.ally("Dog", sim.ready(part(Speed=1, TotalDPS=1000))); self.assertEqual([e["n"] for e in f.foes], [1])
+    def test_misses(self): f = self.field(*[(20, 0)] * 400, life=1e6); self.assertAlmostEqual(f.strike("Orb", sim.ready(part(Speed=1, TotalDPS=50, HitChance=50)), f.foes), 200, delta=35); self.assertAlmostEqual(f.damage / 400, 50, delta=8)
 
 
 if __name__ == "__main__": unittest.main()

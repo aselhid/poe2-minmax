@@ -13,13 +13,13 @@ GIVE = {"counter": text, "amount": num, "after": num, "every": num, "when": text
 SPEND = {"counter": text, "amount": num, "if": text, "part": text, "lines": many, "pob": (dict,)}
 AREA = dict(shape=text, at=text, radius=num, grows=flag, angle=num, length=num, width=num, count=num, first=num, jump=num, times=num, overlap=flag, pierce=num, chain=num)
 SCHEMA = dict(skill=text, source=(str, list), confidence=text, note=text, needs=(dict,), counter=(dict, COUNTER), spends=(list, SPEND), gives=(list, GIVE),
-    part=(list, {"name": text, "if": text, "area": num}), combo=(list, dict(part=text, uses=(int,), hits=num, repeat_with=text)), extra=(list, {"when": text, "part": text, "hits": num, "if": text, "chance": num, "area": (dict, AREA)}), stuns_primed=flag, time=num, reach=num, hits=num,
+    part=(list, {"name": text, "if": text, "area": num}), combo=(list, dict(part=text, uses=(int,), hits=num, repeat_with=text)), extra=(list, {"when": text, "part": text, "hits": num, "if": text, "chance": num, "after": num, "area": (dict, AREA)}), stuns_primed=flag, time=num, reach=num, hits=num, heals=num,
     buff=(dict, {"name": text, "seconds": num, "per": text, "lines": many, "pob": (dict,), "if_spent": text, "longer": flag, "life_loss": num, "always": flag, "uses": num, "from": (str, list), "if": text}),
-    channel=(dict, dict(spends=text, every=num, part=text)), lasts=(dict, dict(seconds=num, limit=num, rate=num, damage=text, hit_too=flag, part=text, on=text, every=num, times=num, **{"from": (str, list)})),
+    channel=(dict, dict(spends=text, every=num, part=text, start=num)), summons=(dict, dict(count=num, seconds=num)), spreads=(dict, dict(radius=num, more=num, most=num, carries=many)), arms=(dict, {"when": text, "if": text, "from": (str, list), "hits": num, "part": text}), lasts=(dict, dict(seconds=num, limit=num, rate=num, damage=text, hit_too=flag, debuff=flag, part=text, on=text, every=num, times=num, **{"from": (str, list)})),
     trigger=(dict, {"when": text, "from": (str, list), "chance": num, "every": num, "full": text}),
     area=(dict, AREA))
-LINE = {"text": text, "stat": text, "gives": (dict, GIVE), "more": (dict, dict(counter=text, chance=num)), "source": (str, list), "confidence": text}
-FIGHT = dict(primed=num, freeze=num, shock=num, stun_harder=num, stun_recovery=num, flask_below=num, waves=(dict,), source=(str, list), confidence=text)
+LINE = {"text": text, "stat": text, "gives": (dict, GIVE), "more": (dict, dict(counter=text, chance=num)), "ramp": (dict, dict(per_second=num, most=num)), "twice": (dict, dict(chance=num)), "frozen_too": text, "source": (str, list), "confidence": text}
+FIGHT = dict(primed=num, freeze=num, electrocute=num, shock=num, stun_harder=num, stun_recovery=num, flask_below=num, waves=(dict,), source=(str, list), confidence=text)
 
 
 def slug(name): return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
@@ -95,10 +95,11 @@ def fit(R, t, names):
         if not F[n].get("sets"): bad.append(f"{f}: PoB knows no skill called '{n}'"); continue
         known = out | {k for s in F[n]["sets"] for k in s["stats"]}
         bad += [f"{f}: PoB knows no '{w}' for this skill" for x in formulas(r) for w in words(x) if w not in known]
-        labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{f}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get("channel", {}).get("part"), r.get("lasts", {}).get("part")] if p and p not in labels]
+        labels = {s["label"] for s in F[n]["sets"]}; bad += [f"{f}: no part '{p}', only {', '.join(sorted(labels))}" for p in [x.get("name") for x in r.get("part", [])] + [x.get("part") for k in ("combo", "extra", "spends") for x in r.get(k, [])] + [r.get(k, {}).get("part") for k in ("channel", "lasts", "arms")] if p and p not in labels]
         def walk(d):
             for k, v in d.items():
-                if isinstance(v, dict) and k != "pob": walk(v)
+                if k == "carries": bad.extend(f"{f}: carries = '{x}', but no rules file of that name says debuff = true" for x in v if not R.skills.get(x, {}).get("lasts", {}).get("debuff"))
+                elif isinstance(v, dict) and k != "pob": walk(v)
                 elif k == "pob": bad.extend(f"{f}: PoB has no setting '{x}'" for x in v if x not in config)
                 elif k == "from": bad.extend(f"{f}: from = '{x}'. There are: {', '.join(FROM)}, or the name of a skill" for x in (v if isinstance(v, list) else [v]) if x not in FROM and x not in gems)
                 elif k == "at" and v not in AT: bad.append(f"{f}: at = '{v}'. There are: {', '.join(AT)}")
@@ -128,7 +129,7 @@ def value(x, scope):
     return total
 
 
-def fill(line, scope): return re.sub(r"\{([^}]+)\}", lambda m: f"{value(m[1], scope):g}", line)
+def fill(line, scope, times=1): return re.sub(r"\{([^}]+)\}", lambda m: f"{value(m[1], scope) * times:g}", line)
 
 
 def formulas(r):

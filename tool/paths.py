@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ENGINE, POB, RULES, TEMPLATES = ROOT / "engine", ROOT / "vendor/pob", ROOT / "rules", ROOT / "templates"
 LUAJIT = ROOT / "vendor/luajit" / ("luajit.exe" if os.name == "nt" else "luajit")
 MY = Path(os.environ.get("MINMAX_MY") or ROOT / "my").resolve()
+PICK = None   # for a command that looks at several characters
 CACHE, LOOKUPS, ACTIVE = MY / "cache", MY / "lookups.json", MY / "active.txt"
 
 
@@ -14,6 +15,7 @@ def names(): return sorted(p.parent.name for p in MY.glob("*/character.toml"))
 
 def active():
     """The character every command works on, or None."""
+    if PICK: return PICK
     n = ACTIVE.read_text("utf-8").strip() if ACTIVE.exists() else ""
     return n if n in names() else (names() or [None])[0] if len(names()) == 1 else None
 

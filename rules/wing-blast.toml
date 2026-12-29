@@ -2,11 +2,7 @@ skill = "Wing Blast"
 source = "https://poe2db.tw/us/Wing_Blast"
 confidence = "looked up"
 stuns_primed = true
-note = "The width of the blast is a guess"
-
-[[extra]]
-when = "stun"
-part = "Shockwave"
+note = "The width of the blast is a guess. Its shockwave misses the boss it stuns: seen once on a recording of 26 December 2026"
 
 [area]
 shape = "cone"

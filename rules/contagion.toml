@@ -1,8 +1,14 @@
 skill = "Contagion"
 source = "the gem text and numbers of the game, printed by ./minmax rules 'Contagion'"
 confidence = "looked up"
-note = "Its spread to other enemies isn't counted in packs"
 
 [lasts]
 seconds = "Duration"
 damage = "TotalDot"
+debuff = true
+
+[spreads]                                   # to everyone nearby when an enemy with it dies, stronger every time, and takes Essence Drain along
+radius = "active_skill_base_area_of_effect_radius"
+more = "contagion_spread_magnitude_+%_final / 100"
+most = "contagion_maximum_spread_magnitude_+%_final / 100"
+carries = ["Essence Drain"]

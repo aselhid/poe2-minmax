@@ -39,7 +39,7 @@ The tool never touches the trade site or the game. For things to buy, your agent
 
 The numbers are Path of Building's, with the assumptions in `my/NAME/profile.toml`: which skill counts, the enemy's level, and which buffs and charges you keep up. What Path of Building doesn't know, this doesn't know either. The tool lists the stats it can't read, and your agent should tell you.
 
-Path of Building doesn't play a fight either. The simulator does, with small files in [rules/](rules/README.md) that say what a skill spends, builds up and sets off. There are files for the main skills of popular builds of every class. Each one says where it comes from and what it leaves out. For a skill without a file only the plain numbers count, and the result says so. Your agent can write the missing one.
+Path of Building doesn't play a fight either. The simulator does, with small files in [rules/](rules/README.md) that say what a skill spends, builds up and sets off. There are files for the main skills of popular builds of every class. Each one says where it comes from and what it leaves out. Lasting minions and Meta gems such as Cast on Critical act by themselves in it. Loops can also have dodges, hits you take and minions that die. For a skill without a file only the plain numbers count, and the result says so. Your agent can write the missing one.
 
 Your builds and settings stay in `my/` on your computer, and git ignores that folder. Your agent does see them.
 
@@ -49,6 +49,7 @@ Your builds and settings stay in `my/` on your computer, and git ignores that fo
 ./minmax start CODE        begin, with a Path of Building code or a file
 ./minmax try "Spark + Scattershot" "ring 1 mod +30 to maximum Life"
 ./minmax next --points 5
+./minmax loot items.txt    keep, sell or scrap: items you copied in the game with Ctrl+C
 ./minmax help
 ```
 
